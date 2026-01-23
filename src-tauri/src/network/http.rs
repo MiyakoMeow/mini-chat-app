@@ -90,38 +90,35 @@ impl HttpService {
         file_service: Arc<FileService>,
     ) -> Result<()> {
         if path.starts_with("/file/") {
-            let file_id = &path[6..]; // 移除 "/file/" 前缀
-            
-            match file_service.get_file_path(file_id) {
-                Some(file_path) => {
-                    if let Ok(contents) = tokio::fs::read(&file_path).await {
-                        let mime_type = mime_guess::from_path(&file_path)
-                            .first_or_octet_stream()
-                            .to_string();
-                        
-                        let headers = format!(
-                            "HTTP/1.1 200 OK\r\n\
-                             Content-Type: {}\r\n\
-                             Content-Length: {}\r\n\
-                             Connection: close\r\n\r\n",
-                            mime_type,
-                            contents.len()
-                        );
-                        
-                        stream.write_all(headers.as_bytes()).await?;
-                        stream.write_all(&contents).await?;
-                    } else {
-                        Self::send_error(stream, 404, "File Not Found").await?;
-                    }
-                }
-                None => {
+            let file_id = &path[6..];
+
+            if let Some(file_path) = file_service.get_file_path(file_id).await {
+                if let Ok(contents) = tokio::fs::read(&file_path).await {
+                    let mime_type = mime_guess::from_path(&file_path)
+                        .first_or_octet_stream()
+                        .to_string();
+
+                    let headers = format!(
+                        "HTTP/1.1 200 OK\r\n\
+                         Content-Type: {}\r\n\
+                         Content-Length: {}\r\n\
+                         Connection: close\r\n\r\n",
+                        mime_type,
+                        contents.len()
+                    );
+
+                    stream.write_all(headers.as_bytes()).await?;
+                    stream.write_all(&contents).await?;
+                } else {
                     Self::send_error(stream, 404, "File Not Found").await?;
                 }
+            } else {
+                Self::send_error(stream, 404, "File Not Found").await?;
             }
         } else {
             Self::send_error(stream, 404, "Not Found").await?;
         }
-        
+
         Ok(())
     }
     

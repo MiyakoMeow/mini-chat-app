@@ -194,8 +194,8 @@ async fn upload_file(
     extension: String,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let mut file_service = state.file_service.lock().await;
-    file_service
+    state
+        .file_service
         .save_file(data, &extension)
         .await
         .map_err(|e| e.to_string())
@@ -207,8 +207,8 @@ async fn get_file_data(
     file_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<u8>, String> {
-    let file_service = state.file_service.lock().await;
-    file_service
+    state
+        .file_service
         .get_file_data(&file_id)
         .await
         .map_err(|e| e.to_string())
@@ -225,6 +225,7 @@ async fn start_network_services(state: State<'_, AppState>) -> Result<(), String
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             let state = tauri::async_runtime::block_on(async {
                 AppState::new().await.expect("初始化应用状态失败")
