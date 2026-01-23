@@ -1,5 +1,5 @@
 -- 用户表（本机设备信息）
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     uuid TEXT PRIMARY KEY NOT NULL,
     nickname TEXT NOT NULL,
     public_key TEXT NOT NULL,
@@ -9,7 +9,7 @@ CREATE TABLE users (
 );
 
 -- 设备表（局域网内发现的设备）
-CREATE TABLE devices (
+CREATE TABLE IF NOT EXISTS devices (
     uuid TEXT PRIMARY KEY NOT NULL,
     nickname TEXT NOT NULL,
     ip_address TEXT NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE devices (
 );
 
 -- 消息表
-CREATE TABLE messages (
+CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     conversation_uuid TEXT NOT NULL,
     from_uuid TEXT NOT NULL,
@@ -38,7 +38,7 @@ CREATE TABLE messages (
 );
 
 -- 对话表
-CREATE TABLE conversations (
+CREATE TABLE IF NOT EXISTS conversations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uuid TEXT UNIQUE NOT NULL,
     peer_uuid TEXT NOT NULL,
@@ -49,8 +49,8 @@ CREATE TABLE conversations (
 );
 
 -- 创建索引
-CREATE INDEX idx_messages_conversation ON messages(conversation_uuid);
-CREATE INDEX idx_messages_timestamp ON messages(timestamp DESC);
-CREATE INDEX idx_devices_last_seen ON devices(last_seen);
-CREATE INDEX idx_conversations_peer ON conversations(peer_uuid);
-CREATE INDEX idx_conversations_time ON conversations(last_message_time DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_uuid);
+CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_devices_last_seen ON devices(last_seen);
+CREATE INDEX IF NOT EXISTS idx_conversations_peer ON conversations(peer_uuid);
+CREATE INDEX IF NOT EXISTS idx_conversations_time ON conversations(last_message_time DESC);
