@@ -3,9 +3,9 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 import svelte from 'eslint-plugin-svelte';
 import betterTailwindcss from 'eslint-plugin-better-tailwindcss';
+import type { Linter } from 'eslint';
 
-/** @type {import('eslint').Linter.Config[]} */
-export default [
+const config: Linter.Config[] = [
   js.configs.recommended,
   ...ts.configs.recommended,
   ...svelte.configs['flat/recommended'],
@@ -34,3 +34,5 @@ export default [
     ignores: ['.svelte-kit/', 'build/', 'dist/', 'src-tauri/target/'],
   },
 ];
+
+export default config;
