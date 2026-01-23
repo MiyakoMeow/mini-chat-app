@@ -1,9 +1,11 @@
 <script lang="ts">
   import ThemeProvider from '$lib/components/theme/ThemeProvider.svelte';
+
+  let { children } = $props();
 </script>
 
 <ThemeProvider>
-  <slot />
+  {@render children()}
 </ThemeProvider>
 
 <style>
