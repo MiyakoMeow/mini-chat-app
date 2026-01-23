@@ -1,0 +1,10 @@
+.svelte-kit
+build
+dist
+node_modules
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+src-tauri/target
+*.min.js
+*.min.css
