@@ -12,6 +12,9 @@ const config: Config = {
     adapter: adapter({
       fallback: 'index.html',
     }),
+    alias: {
+      $components: 'src/lib/components',
+    },
   },
 };
 

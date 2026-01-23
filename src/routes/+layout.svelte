@@ -1,0 +1,17 @@
+<script lang="ts">
+  import ThemeProvider from '$lib/components/theme/ThemeProvider.svelte';
+</script>
+
+<ThemeProvider>
+  <slot />
+</ThemeProvider>
+
+<style>
+  :global(body) {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-secondary);
+    color: var(--text-primary);
+  }
+</style>

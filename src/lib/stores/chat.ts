@@ -1,9 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { Device, Message, Conversation } from '$lib/types';
-
-export const devices = writable<Device[]>([]);
-
-export const selectedDevice = writable<Device | null>(null);
+import type { Message, Conversation } from '$lib/types';
 
 export const messages = writable<Map<string, Message[]>>(new Map());
 
@@ -16,10 +12,6 @@ export const unreadCount = derived([messages], ([$messages]) => {
   });
   return count;
 });
-
-export function selectDevice(device: Device) {
-  selectedDevice.set(device);
-}
 
 export function addMessage(conversationUuid: string, message: Message) {
   messages.update((msgs) => {

@@ -1,34 +1,50 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { page } from '$app/stores';
-  import { chatApi } from '$lib/api/chat';
-  import { selectedDevice } from '$lib/stores/device';
-  import type { Message } from '$lib/types';
-
-  let messages: Message[] = [];
-  let isLoading = true;
-  let messageInput = '';
-  let chatContainer: HTMLDivElement;
+  import { tick } from 'svelte';
+  import type { Message, Device } from '$lib/types';
+  import { chatApi, deviceApi } from '$lib/api/chat';
+  import MessageBubble from '$lib/components/chat/MessageBubble.svelte';
+  import ChatInput from '$lib/components/chat/ChatInput.svelte';
 
   const uuid = $page.params.uuid;
 
-  onMount(async () => {
+  let messages: Message[] = $state([]);
+  let isLoading = $state(true);
+  let isOnline = $state(false);
+  let currentDevice: Device | null = $state(null);
+  let chatContainer: HTMLDivElement;
+
+  async function loadMessages() {
     if (!uuid) {
       return;
     }
-    await loadMessages();
-  });
 
-  async function loadMessages() {
     isLoading = true;
     try {
       const conversationUuid = await getConversationUuid(uuid);
       messages = await chatApi.getMessages(conversationUuid);
+      await chatApi.markMessagesRead(conversationUuid);
+      await tick();
       scrollToBottom();
     } catch (error) {
       console.error('加载消息失败:', error);
+      messages = [];
     } finally {
       isLoading = false;
+    }
+  }
+
+  async function loadDeviceInfo() {
+    if (!uuid) {
+      return;
+    }
+
+    try {
+      const devices = await deviceApi.getDevices();
+      currentDevice = devices.find((d) => d.uuid === uuid) || null;
+      isOnline = currentDevice?.is_online || false;
+    } catch (error) {
+      console.error('加载设备信息失败:', error);
     }
   }
 
@@ -44,16 +60,15 @@
     }
   }
 
-  async function handleSendText() {
-    const content = messageInput.trim();
-    if (!content || !uuid) {
+  async function handleSendText(content: string) {
+    if (!uuid) {
       return;
     }
 
     try {
       const message = await chatApi.sendTextMessage(uuid, content);
       messages = [...messages, message];
-      messageInput = '';
+      await tick();
       scrollToBottom();
 
       const conversationUuid = await getConversationUuid(uuid);
@@ -63,124 +78,71 @@
     }
   }
 
-  function formatTime(date: Date): string {
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const minutes = Math.floor(diff / (1000 * 60));
-
-    if (minutes < 1) {
-      return '刚刚';
-    }
-    if (minutes < 60) {
-      return `${minutes}分钟前`;
-    }
-    if (minutes < 1440) {
-      return `${Math.floor(minutes / 60)}小时前`;
-    }
-    return date.toLocaleDateString();
-  }
-
   function isLocalMessage(message: Message): boolean {
     return message.to_uuid === uuid;
   }
+
+  loadMessages();
+  loadDeviceInfo();
 </script>
 
-<div class="flex h-screen flex-col bg-gray-50">
-  <div class="flex items-center border-b border-gray-200 bg-white px-6 py-4">
+<div class="flex h-screen flex-col bg-gray-50 dark:bg-[var(--bg-secondary)]">
+  <div
+    class="flex items-center gap-4 border-b border-gray-200 bg-white px-4 py-3 dark:border-[var(--border-color)] dark:bg-[var(--bg-primary)]"
+  >
     <button
-      class="text-gray-600 transition-colors hover:text-gray-800"
+      type="button"
+      class="text-gray-600 transition-colors hover:text-gray-800 dark:text-[var(--text-secondary)]"
       onclick={() => (window.location.href = '/')}
       aria-label="返回设备列表"
     >
-      ←
-    </button>
-    <div class="flex items-center gap-4">
-      <h2 class="text-xl font-semibold">
-        {$selectedDevice?.nickname || '聊天'}
-      </h2>
-      <span
-        class="text-sm {$selectedDevice?.is_online
-          ? 'text-green-500'
-          : 'text-gray-400'}"
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       >
-        {$selectedDevice?.is_online ? '在线' : '离线'}
-      </span>
-    </div>
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+    </button>
+    <h2
+      class="flex-1 font-semibold text-gray-800 dark:text-[var(--text-primary)]"
+    >
+      {currentDevice?.nickname || '聊天'}
+    </h2>
+    <span
+      class="h-2 w-2 rounded-full {isOnline ? 'bg-green-500' : 'bg-gray-400'}"
+    ></span>
+    <span class="text-sm text-gray-600 dark:text-[var(--text-secondary)]">
+      {isOnline ? '在线' : '离线'}
+    </span>
   </div>
 
-  <div class="flex-1 overflow-y-auto px-6 py-4" bind:this={chatContainer}>
+  <div class="flex-1 overflow-y-auto px-4 py-4" bind:this={chatContainer}>
     {#if isLoading}
-      <div class="flex items-center justify-center text-gray-600">
+      <div
+        class="flex h-full items-center justify-center text-gray-600 dark:text-[var(--text-secondary)]"
+      >
         加载消息中...
       </div>
     {:else if messages.length === 0}
       <div
-        class="flex flex-col items-center justify-center space-y-2 text-gray-600"
+        class="flex h-full flex-col items-center justify-center space-y-2 text-gray-600 dark:text-[var(--text-secondary)]"
       >
         <p>暂无消息</p>
         <p>发送第一条消息开始聊天吧！</p>
       </div>
     {:else}
       {#each messages as message (message.id)}
-        <div
-          class="mb-4 flex gap-4 {isLocalMessage(message)
-            ? 'flex-row-reverse'
-            : ''}"
-        >
-          <div
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-semibold text-white {isLocalMessage(
-              message
-            )
-              ? 'bg-gradient-to-br from-indigo-500 to-purple-600'
-              : 'bg-gradient-to-br from-blue-500 to-cyan-600'}"
-          >
-            {isLocalMessage(message)
-              ? '我'
-              : message.from_uuid.charAt(0).toUpperCase()}
-          </div>
-          <div
-            class="flex flex-col {isLocalMessage(message)
-              ? 'items-end'
-              : 'items-start'} max-w-[70%]"
-          >
-            <div class="rounded-lg bg-white px-4 py-2 shadow-sm">
-              {#if message.message_type === 'text'}
-                {message.content}
-              {:else}
-                <span class="text-gray-600 italic"
-                  >[文件: {message.message_type}]</span
-                >
-              {/if}
-            </div>
-            <div class="mt-1 text-xs text-gray-400">
-              {formatTime(message.timestamp)}
-            </div>
-          </div>
-        </div>
+        <MessageBubble {message} isSelf={isLocalMessage(message)} />
       {/each}
     {/if}
   </div>
 
-  <div class="border-t border-gray-200 bg-white p-6">
-    <form onsubmit={handleSendText}>
-      <div class="mx-auto flex max-w-5xl gap-3">
-        <input
-          type="text"
-          class="flex-1 rounded-lg border border-gray-200 px-4 py-2 transition-colors focus:ring-2 focus:ring-indigo-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100"
-          bind:value={messageInput}
-          placeholder="输入消息..."
-          autocomplete="off"
-          disabled={!$selectedDevice?.is_online}
-        />
-        <button
-          type="submit"
-          class="rounded-lg bg-gradient-to-r from-indigo-500 to-purple-600 px-6 py-2 font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!messageInput.trim() || !$selectedDevice?.is_online}
-          aria-label="发送消息"
-        >
-          发送
-        </button>
-      </div>
-    </form>
-  </div>
+  <ChatInput disabled={!isOnline} onSend={handleSendText} />
 </div>
