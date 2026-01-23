@@ -1,4 +1,5 @@
 <script lang="ts">
+  import '../app.css';
   import ThemeProvider from '$lib/components/theme/ThemeProvider.svelte';
 
   let { children } = $props();
