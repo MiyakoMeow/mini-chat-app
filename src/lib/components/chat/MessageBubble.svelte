@@ -104,7 +104,7 @@
     >
       {#if message.message_type === MessageType.Text}
         <p class="break-words">{message.content}</p>
-      {:else if message.message_type === 'image'}
+      {:else if message.message_type === MessageType.Image}
         {#if isLoading}
           <div class="flex h-32 w-32 items-center justify-center">
             <div

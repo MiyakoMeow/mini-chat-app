@@ -96,7 +96,7 @@
       } else if (selectedFile.type === 'video') {
         messageType = MessageType.Video;
       } else {
-        messageType = MessageType.Video;
+        messageType = MessageType.Image;
       }
 
       await onSendFile(fileId, selectedFile.data.length, messageType);

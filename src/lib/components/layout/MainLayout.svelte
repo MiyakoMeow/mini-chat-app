@@ -66,28 +66,67 @@
   </div>
 
   <div class="flex flex-1 overflow-hidden">
-    <div
-      class="hidden lg:flex lg:w-[280px] {mobileTab === 'contacts'
-        ? 'flex'
-        : ''}"
-    >
+    {#if mobileTab === 'contacts'}
+      <div class="flex w-full lg:hidden">
+        <ContactList {devices} selectedUuid={selectedContactUuid} />
+      </div>
+    {/if}
+
+    <div class="hidden lg:flex lg:w-[280px]">
       <ContactList {devices} selectedUuid={selectedContactUuid} />
     </div>
 
-    <div
-      class="w-full lg:w-[320px] xl:w-[350px] {mobileTab === 'conversations' ||
-      mobileTab === 'chat'
-        ? ''
-        : 'hidden lg:flex'}"
-    >
-      <ConversationList
-        {conversations}
-        selectedUuid={selectedConversationUuid}
-        onSelect={selectConversation}
-      />
-    </div>
+    {#if mobileTab === 'conversations' || mobileTab === 'chat'}
+      <div
+        class="w-full lg:w-[320px] xl:w-[350px] {mobileTab === 'conversations'
+          ? ''
+          : 'hidden lg:flex'}"
+      >
+        <ConversationList
+          {conversations}
+          selectedUuid={selectedConversationUuid}
+          onSelect={selectConversation}
+        />
+      </div>
+    {/if}
 
-    <div class="hidden flex-1 lg:flex {mobileTab === 'chat' ? 'flex' : ''}">
+    {#if mobileTab === 'chat'}
+      <div class="flex w-full flex-col lg:hidden">
+        <div
+          class="flex items-center gap-2 border-b border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-3"
+        >
+          <button
+            type="button"
+            onclick={() => (mobileTab = 'conversations')}
+            class="text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+            aria-label="返回对话列表"
+          >
+            <svg
+              class="h-6 w-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+          </button>
+          <h2 class="flex-1 font-semibold text-[var(--text-primary)]">对话</h2>
+        </div>
+        <div class="flex flex-1">
+          <ChatWindow
+            conversationUuid={selectedConversationUuid}
+            onNewMessage={loadConversations}
+          />
+        </div>
+      </div>
+    {/if}
+
+    <div class="hidden flex-1 lg:flex">
       <ChatWindow
         conversationUuid={selectedConversationUuid}
         onNewMessage={loadConversations}
@@ -95,7 +134,7 @@
     </div>
 
     <div
-      class="fixed right-0 bottom-0 left-0 border-t border-[var(--border-color)] bg-[var(--bg-primary)] lg:hidden"
+      class="fixed right-0 bottom-0 left-0 border-t border-[var(--border-color)] bg-[var(--bg-primary)] pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <div class="flex justify-around">
         <button

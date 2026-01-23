@@ -12,7 +12,10 @@
   <span class="font-semibold text-gray-800 dark:text-[var(--text-primary)]">
     对话
   </span>
-  <span class="h-2 w-2 rounded-full {isOnline ? 'bg-green-500' : 'bg-gray-400'}"
+  <span
+    class="h-2 w-2 rounded-full {isOnline
+      ? 'bg-[hsl(var(--online-status))]'
+      : 'bg-[hsl(var(--offline-status))]'}"
   ></span>
   <span class="text-sm text-gray-600 dark:text-[var(--text-secondary)]">
     {isOnline ? '在线' : '离线'}

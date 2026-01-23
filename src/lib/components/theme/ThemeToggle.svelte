@@ -12,7 +12,7 @@
 <button
   type="button"
   onclick={toggleTheme}
-  class="rounded-md p-2 transition-colors hover:bg-gray-200 dark:hover:bg-gray-700"
+  class="rounded-md p-2 transition-colors hover:bg-[var(--bg-tertiary)] dark:hover:bg-[var(--bg-tertiary)]"
   aria-label="切换主题"
 >
   {#if theme === 'dark'}
