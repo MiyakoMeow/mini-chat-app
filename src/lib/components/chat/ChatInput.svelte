@@ -20,7 +20,7 @@
     data: Uint8Array;
     name: string;
     extension: string;
-    type: 'image' | 'file';
+    type: 'image' | 'video' | 'file';
   } | null = $state(null);
   let showPreview = $state(false);
 
@@ -53,6 +53,9 @@
     }
   }
 
+  const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+  const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv'];
+
   async function handleFileChange(event: Event) {
     const target = event.target as HTMLInputElement;
     const file = target.files?.[0];
@@ -61,15 +64,15 @@
     try {
       const data = await file.arrayBuffer();
       const extension = file.name.split('.').pop() || '';
-      const isImage = ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(
-        extension.toLowerCase()
-      );
+      const extensionLower = extension.toLowerCase();
+      const isImage = IMAGE_EXTENSIONS.includes(extensionLower);
+      const isVideo = VIDEO_EXTENSIONS.includes(extensionLower);
 
       selectedFile = {
         data: new Uint8Array(data),
         name: file.name,
         extension,
-        type: isImage ? 'image' : 'file',
+        type: isImage ? 'image' : isVideo ? 'video' : 'file',
       };
       showPreview = true;
     } catch (error) {
@@ -87,8 +90,14 @@
         selectedFile.data,
         selectedFile.extension
       );
-      const messageType =
-        selectedFile.type === 'image' ? MessageType.Image : MessageType.Video;
+      let messageType: MessageType;
+      if (selectedFile.type === 'image') {
+        messageType = MessageType.Image;
+      } else if (selectedFile.type === 'video') {
+        messageType = MessageType.Video;
+      } else {
+        messageType = MessageType.Video;
+      }
 
       await onSendFile(fileId, selectedFile.data.length, messageType);
 
@@ -96,6 +105,8 @@
       showPreview = false;
     } catch (error) {
       console.error('发送文件失败:', error);
+      selectedFile = null;
+      showPreview = false;
     }
   }
 
@@ -110,7 +121,7 @@
 >
   {#if showPreview && selectedFile}
     <div
-      class="mb-3 flex items-center gap-3 rounded-lg bg-gray-50 p-3 dark:bg-gray-800"
+      class="mb-3 flex items-center gap-3 rounded-lg bg-[var(--bg-tertiary)] p-3"
     >
       {#if selectedFile.type === 'image'}
         <img
@@ -124,10 +135,10 @@
         />
       {:else}
         <div
-          class="flex h-16 w-16 items-center justify-center rounded bg-gray-200 dark:bg-gray-700"
+          class="flex h-16 w-16 items-center justify-center rounded bg-[var(--bg-secondary)]"
         >
           <svg
-            class="h-8 w-8 text-gray-500 dark:text-gray-400"
+            class="h-8 w-8 text-[var(--text-secondary)]"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -142,12 +153,10 @@
         </div>
       {/if}
       <div class="flex-1">
-        <p
-          class="text-sm font-medium text-gray-800 dark:text-[var(--text-primary)]"
-        >
+        <p class="text-sm font-medium text-[var(--text-primary)]">
           {selectedFile.name}
         </p>
-        <p class="text-xs text-gray-500">
+        <p class="text-xs text-[var(--text-secondary)]">
           {(selectedFile.data.length / 1024).toFixed(2)} KB
         </p>
       </div>
@@ -155,7 +164,7 @@
         type="button"
         onclick={handleCancelFile}
         aria-label="取消选择"
-        class="rounded-full p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+        class="rounded-full p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]"
       >
         <svg
           class="h-5 w-5"
@@ -185,7 +194,7 @@
     <button
       type="button"
       onclick={handleFileSelect}
-      class="rounded-lg p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+      class="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]"
       title="选择文件"
       {disabled}
     >
@@ -211,14 +220,14 @@
       onkeydown={handleKeydown}
       placeholder="输入消息..."
       {disabled}
-      class="flex-1 resize-none rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-800 placeholder-gray-400 focus:ring-2 focus:ring-indigo-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-[var(--bg-tertiary)] dark:text-[var(--text-primary)] dark:placeholder-gray-500"
+      class="flex-1 resize-none rounded-lg border border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-2 text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:ring-2 focus:ring-[hsl(var(--ring))] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
       autocomplete="off"
     />
     <button
       type="button"
       onclick={showPreview ? handleSendFile : handleSubmit}
       disabled={!(showPreview || input.trim()) || disabled}
-      class="rounded-lg bg-gradient-to-r from-indigo-500 to-purple-600 px-6 py-2 font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+      class="rounded-lg bg-gradient-to-r from-[hsl(var(--message-self-gradient-from))] to-[hsl(var(--message-self-gradient-to))] px-6 py-2 font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {showPreview ? '发送文件' : '发送'}
     </button>

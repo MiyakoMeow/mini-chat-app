@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Message } from '$lib/types';
+  import { MessageType } from '$lib/models';
   import { fileApi } from '$lib/api/chat';
 
   interface Props {
@@ -30,28 +31,38 @@
     return date.toLocaleDateString();
   }
 
-  onMount(async () => {
-    if (message.file_path && message.message_type !== 'text') {
-      try {
-        const data = await fileApi.downloadFile(message.file_path);
-        const mimeType =
-          message.message_type === 'image'
-            ? 'image/jpeg'
-            : 'application/octet-stream';
-        const arrayBuffer = new ArrayBuffer(data.length);
-        const uint8Array = new Uint8Array(arrayBuffer);
-        uint8Array.set(data);
-        const blob = new Blob([arrayBuffer], { type: mimeType });
-        fileDataUrl = URL.createObjectURL(blob);
-      } catch (error) {
-        console.error('加载文件失败:', error);
-        downloadError = true;
-      } finally {
+  onMount(() => {
+    const loadFile = async () => {
+      if (message.file_path && message.message_type !== MessageType.Text) {
+        try {
+          const data = await fileApi.downloadFile(message.file_path);
+          const mimeType =
+            message.message_type === MessageType.Image
+              ? 'image/jpeg'
+              : 'application/octet-stream';
+          const arrayBuffer = new ArrayBuffer(data.length);
+          const uint8Array = new Uint8Array(arrayBuffer);
+          uint8Array.set(data);
+          const blob = new Blob([arrayBuffer], { type: mimeType });
+          fileDataUrl = URL.createObjectURL(blob);
+        } catch (error) {
+          console.error('加载文件失败:', error);
+          downloadError = true;
+        } finally {
+          isLoading = false;
+        }
+      } else {
         isLoading = false;
       }
-    } else {
-      isLoading = false;
-    }
+    };
+
+    loadFile();
+
+    return () => {
+      if (fileDataUrl) {
+        URL.revokeObjectURL(fileDataUrl);
+      }
+    };
   });
 
   function formatFileSize(bytes: number | undefined): string {
@@ -76,21 +87,22 @@
 <div class="mb-4 flex gap-3 {isSelf ? 'flex-row-reverse' : 'flex-row'}">
   <div
     class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white
+      {isSelf ? 'bg-gradient-to-br' : 'bg-gradient-to-br'}
       {isSelf
-      ? 'bg-gradient-to-br from-indigo-500 to-purple-600'
-      : 'bg-gradient-to-br from-blue-500 to-cyan-600'}"
+      ? 'from-[hsl(var(--message-self-gradient-from))] to-[hsl(var(--message-self-gradient-to))]'
+      : 'from-[hsl(var(--message-other-gradient-from))] to-[hsl(var(--message-other-gradient-to))]'}"
   >
-    {isSelf ? '我' : message.from_uuid.charAt(0).toUpperCase()}
+    {isSelf ? '我' : message.from_uuid?.charAt(0).toUpperCase() || '?'}
   </div>
 
   <div class="flex flex-col {isSelf ? 'items-end' : 'items-start'} max-w-[70%]">
     <div
       class="rounded-lg px-4 py-2 shadow-sm
         {isSelf
-        ? 'bg-gradient-to-r from-indigo-500 to-purple-600 text-white'
+        ? 'bg-gradient-to-r from-[hsl(var(--message-self-gradient-from))] to-[hsl(var(--message-self-gradient-to))] text-white'
         : 'bg-white text-gray-800 dark:bg-[var(--bubble-other)] dark:text-[var(--text-primary)]'}"
     >
-      {#if message.message_type === 'text'}
+      {#if message.message_type === MessageType.Text}
         <p class="break-words">{message.content}</p>
       {:else if message.message_type === 'image'}
         {#if isLoading}
@@ -164,7 +176,7 @@
         </div>
       {/if}
     </div>
-    <div class="mt-1 text-xs text-gray-400">
+    <div class="mt-1 text-xs text-[var(--text-secondary)]">
       {formatTime(message.timestamp)}
     </div>
   </div>

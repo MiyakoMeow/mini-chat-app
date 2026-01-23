@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { Message, Device } from '$lib/types';
   import { MessageType } from '$lib/models';
   import { chatApi, deviceApi } from '$lib/api/chat';
@@ -13,7 +13,19 @@
   let isLoading = $state(true);
   let isOnline = $state(false);
   let currentDevice: Device | null = $state(null);
+  let localUuid: string | null = $state(null);
   let chatContainer: HTMLDivElement;
+
+  onMount(async () => {
+    try {
+      localUuid = await chatApi.getLocalUuid();
+    } catch (error) {
+      console.error('获取本地 UUID 失败:', error);
+    }
+
+    loadMessages();
+    loadDeviceInfo();
+  });
 
   async function loadMessages() {
     if (!uuid) {
@@ -107,11 +119,8 @@
   }
 
   function isLocalMessage(message: Message): boolean {
-    return message.to_uuid === uuid;
+    return message.from_uuid === localUuid;
   }
-
-  loadMessages();
-  loadDeviceInfo();
 </script>
 
 <div class="flex h-screen flex-col bg-gray-50 dark:bg-[var(--bg-secondary)]">

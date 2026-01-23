@@ -16,14 +16,16 @@ export const unreadCount = derived([messages], ([$messages]) => {
 export function addMessage(conversationUuid: string, message: Message) {
   messages.update((msgs) => {
     const existing = msgs.get(conversationUuid) || [];
-    return msgs.set(conversationUuid, [...existing, message]);
+    msgs.set(conversationUuid, [...existing, message]);
+    return msgs;
   });
 }
 
 export function getMessages(conversationUuid: string): Message[] {
   let result: Message[] = [];
-  messages.subscribe((msgs) => {
+  const unsubscribe = messages.subscribe((msgs) => {
     result = msgs.get(conversationUuid) || [];
-  })();
+  });
+  unsubscribe();
   return result;
 }
