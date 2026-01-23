@@ -187,6 +187,34 @@ async fn mark_messages_read(
     state.chat_service.mark_messages_read(&conversation_uuid).await.map_err(|e| e.to_string())
 }
 
+/// 上传文件
+#[tauri::command]
+async fn upload_file(
+    data: Vec<u8>,
+    extension: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let mut file_service = state.file_service.lock().await;
+    file_service
+        .save_file(data, &extension)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// 获取文件数据
+#[tauri::command]
+async fn get_file_data(
+    file_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<u8>, String> {
+    let file_service = state.file_service.lock().await;
+    file_service
+        .get_file_data(&file_id)
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|opt| opt.ok_or_else(|| "文件不存在".to_string()))
+}
+
 /// 启动网络服务
 #[tauri::command]
 async fn start_network_services(state: State<'_, AppState>) -> Result<(), String> {
@@ -222,6 +250,8 @@ pub fn run() {
             send_file_message,
             mark_messages_read,
             start_network_services,
+            upload_file,
+            get_file_data,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

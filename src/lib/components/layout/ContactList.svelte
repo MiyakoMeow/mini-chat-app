@@ -1,13 +1,17 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import type { Device } from '$lib/types';
 
   interface Props {
     devices: Device[];
     selectedUuid: string | null;
-    onSelect: (device: Device) => void;
   }
 
-  let { devices, selectedUuid, onSelect }: Props = $props();
+  let { devices, selectedUuid }: Props = $props();
+
+  async function handleContactClick(device: Device) {
+    await goto(`/chat/${device.uuid}`);
+  }
 </script>
 
 <div
@@ -25,7 +29,7 @@
     {#each devices as device (device.uuid)}
       <button
         type="button"
-        onclick={() => onSelect(device)}
+        onclick={() => handleContactClick(device)}
         class="flex w-full items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50 dark:hover:bg-gray-800
           {selectedUuid === device.uuid
           ? 'bg-blue-50 dark:bg-blue-900/20'

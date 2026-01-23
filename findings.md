@@ -2,357 +2,216 @@
 
 ## Requirements
 
-- **实现方式**: 完全重构现有界面
-- **桌面端布局**: 三栏布局（联系人列表 + 聊天列表 + 聊天窗口）
-- **移动端布局**: 单栏布局（聊天列表页 ↔ 聊天详情页切换）
-- **配色方案**: 保留当前渐变色主题（indigo到purple）
-- **主题支持**: 支持亮色/暗色模式切换
-- **核心功能**: 在线设备、聊天记录、实时消息、未读计数
+根据用户需求分析：
+
+- **联系人跳转**: 点击联系人后直接进入聊天界面（当前仅选中，未跳转）
+- **文件发送**: 支持发送图片和普通文件
+- **文件显示**: 在消息气泡中正确显示图片和文件
+- **前后端检查**: 确保前后端逻辑完整
 
 ## Research Findings
 
-### 现有项目分析
+### 现状分析
 
-- **技术栈**: Tauri 2.0 + SvelteKit + TypeScript + Tailwind CSS v4
-- **主要页面**:
-  - `src/routes/+page.svelte` - 设备列表和聊天记录主页（双栏布局）
-  - `src/routes/chat/[uuid].svelte` - 聊天详情页
-- **现有功能**:
-  - 在线设备发现和显示
-  - 聊天记录管理
-  - 实时消息发送和接收
-  - 设备在线/离线状态
-  - 未读消息计数
-- **API接口**:
-  - `getDevices()`: 获取在线设备列表
-  - `getConversations()`: 获取对话列表
-  - `getMessages(conversationUuid)`: 获取消息
-  - `sendTextMessage(toUuid, content)`: 发送文本消息
-  - `sendFileMessage()`: 发送文件消息（图片/视频）
-  - `markMessagesRead(conversationUuid)`: 标记已读
-  - `getLocalUuid()`: 获取本地设备UUID
-- **状态管理**:
-  - Svelte stores管理devices, messages, conversations, selectedDevice
-  - 两个store文件存在selectedDevice重复导出（chat.ts和device.ts）
+#### 1. 路由跳转问题
 
-### 现有界面特点
+**ContactList.svelte**:
 
-- 使用Tailwind CSS v4
-- 渐变色头像（indigo到purple）
-- 白色卡片背景
-- 简单的hover效果
-- 左右布局（设备列表 + 聊天列表）
+- 当前实现：`onclick={() => onSelect(device)}` 仅触发回调，修改状态
+- 缺失：没有路由跳转逻辑
+- MainLayout 中的 selectContact 函数只设置了 `selectedContactUuid` 和 `selectedConversationUuid`，没有导航
 
-### 类微信界面特点分析
+**路由结构**:
 
-根据微信UI模式：
+- 主页面：`src/routes/+page.svelte` (MainLayout 组件)
+- 聊天详情：`src/routes/chat/[uuid].svelte`
+- 使用 SvelteKit 的路由系统
 
-- **移动端**: 单页面，聊天列表→聊天窗口切换
-- **桌面端**: 三栏布局（联系人列表 + 聊天列表 + 聊天窗口）或双栏布局（聊天列表 + 聊天窗口）
-- **绿色主题**: 微信绿色 (#07c160) 作为主色调
-- **聊天消息气泡**:
-  - 对方消息：白色气泡，左对齐
-  - 自己消息：绿色气泡，右对齐
-- **底部输入框**: 固定底部，包含输入框、表情、图片、发送按钮
-- **顶部导航**: 显示当前对话信息，返回按钮
-- **侧边栏**: 桌面端显示联系人列表
+#### 2. 文件传输前端API
 
-### 响应式设计策略
+**src/lib/api/chat.ts**:
 
-- **桌面端 (≥1024px)**: 三栏布局
-  - 左栏（固定宽度）：联系人/在线设备列表
-  - 中栏（固定宽度）：最近对话列表
-  - 右栏（自适应）：聊天窗口（选中对话时显示）
-- **平板端 (768px-1023px)**: 双栏布局
-  - 左栏：联系人列表 + 聊天列表（可切换）
-  - 右栏：聊天窗口
-- **移动端 (<768px)**: 单栏布局
-  - 聊天列表页 → 点击 → 聊天详情页（全屏切换）
-  - 使用路由和浏览器前进/后退支持导航
+```typescript
+export const fileApi = {
+  async uploadFile(data: Uint8Array, extension: string): Promise<string> {
+    return invoke('upload_file', { data: Array.from(data), extension });
+  },
+
+  async downloadFile(fileId: string): Promise<Uint8Array> {
+    const data = await invoke<number[]>('get_file_data', { fileId });
+    return new Uint8Array(data);
+  },
+};
+```
+
+- `uploadFile`: 将文件数据上传到后端
+- `downloadFile`: 通过 fileId 下载文件数据
+
+**chatApi.sendFileMessage**:
+
+```typescript
+async sendFileMessage(
+  toUuid: string,
+  filePath: string,
+  fileSize: number,
+  messageType: 'image' | 'video'
+): Promise<Message>
+```
+
+- 用于发送文件消息
+- 注意：参数是 `filePath` 而非 `fileId`，这与 fileApi 的返回值不匹配
+
+#### 3. 文件传输后端服务
+
+**FileService (src-tauri/src/services/file.rs)**:
+
+```rust
+pub async fn save_file(&mut self, data: Vec<u8>, extension: &str) -> Result<String>  // 返回 file_id
+pub fn get_file_path(&self, file_id: &str) -> Option<PathBuf>  // 获取文件路径
+pub async fn get_file_data(&self, file_id: &str) -> Result<Option<Vec<u8>>>  // 获取文件数据
+pub async fn delete_file(&mut self, file_id: &str) -> Result<()>
+```
+
+- 使用 `HashMap<String, PathBuf>` 存储 file_id 到文件路径的映射
+- 文件保存在 `dirs::data_dir()/mini-chat/uploads/`
+
+**HttpService (src-tauri/src/network/http.rs)**:
+
+- 提供 HTTP 文件服务（端口 8766）
+- GET `/file/{file_id}`: 下载文件
+- POST `/upload`: 上传文件（当前实现不完整）
+
+#### 4. 已注册的 Tauri 命令
+
+**src-tauri/src/lib.rs**:
+
+```rust
+invoke_handler(tauri::generate_handler![
+    get_local_uuid,
+    get_online_devices,
+    get_conversations,
+    get_messages,
+    send_text_message,
+    send_file_message,
+    mark_messages_read,
+    start_network_services,
+])
+```
+
+**缺失的命令**:
+
+- `upload_file` - fileApi 依赖但未注册
+- `get_file_data` - fileApi 依赖但未注册
+
+#### 5. 消息类型支持
+
+**MessageType (src/lib/models.ts)**:
+
+```typescript
+export enum MessageType {
+  Text = 'text',
+  Image = 'image',
+  Video = 'video',
+}
+```
+
+**Message 类型**:
+
+```typescript
+{
+  id?: number;
+  conversation_uuid: string;
+  from_uuid: string;
+  to_uuid: string;
+  message_type: MessageType;
+  content?: string;
+  file_path?: string;  // 文件路径
+  file_size?: number;
+  encrypted_content: string;
+  timestamp: Date;
+  is_read: boolean;
+}
+```
+
+#### 6. WebSocket 文件消息处理
+
+**src-tauri/src/network/websocket.rs**:
+
+```rust
+let message = Message {
+    // ...
+    content: if ws_msg.message_type == "text" { Some(content_str) } else { None },
+    file_path: None,  // 当前固定为 None，需要修改
+    file_size: None,  // 当前固定为 None，需要修改
+    // ...
+};
+```
+
+- 接收文件消息时，`file_path` 和 `file_size` 没有被设置
+- 解密后的 `content_str` 应该是文件路径
+
+#### 7. 消息气泡显示
+
+**MessageBubble.svelte**:
+
+```svelte
+{#if message.message_type === 'text'}
+  <p class="break-words">{message.content}</p>
+{:else}
+  <span class="italic">
+    [文件: {message.message_type}]
+  </span>
+{/if}
+```
+
+- 当前仅显示 `[文件: image]` 或 `[文件: video]`
+- 没有图片显示功能
+- 没有文件下载功能
+
+### Tauri 文件选择 API
+
+需要使用 Tauri 的对话框 API：
+
+```typescript
+import { open } from '@tauri-apps/plugin-dialog';
+import { readBinaryFile } from '@tauri-apps/plugin-fs';
+```
+
+或者使用基本的文件系统 API：
+
+```typescript
+import { open } from '@tauri-apps/api/dialog';
+import { readBinaryFile } from '@tauri-apps/api/fs';
+```
 
 ## Technical Decisions
 
-| Decision                     | Rationale                            |
-| ---------------------------- | ------------------------------------ |
-| 使用Tailwind响应式断点       | Tailwind内置响应式支持，无需额外配置 |
-| 移动端采用全屏切换           | 符合移动应用UX，避免小屏幕下的拥挤   |
-| 桌面端采用三栏布局           | 用户明确要求，类似微信PC版布局       |
-| 保留渐变色主题               | 用户要求保持当前indigo/purple风格    |
-| 支持暗色模式                 | 用户明确要求需要暗色模式支持         |
-| 使用Svelte 5的$state和$props | 已在项目中使用，保持一致性           |
-| 使用CSS变量实现主题切换      | 便于运行时切换亮色/暗色模式          |
+| Decision                     | Rationale                             |
+| ---------------------------- | ------------------------------------- |
+| 使用 Tauri 的 open 对话框    | 原生支持，跨平台一致性好              |
+| 文件先上传到本地 FileService | 避免在 WebSocket 中传输大块二进制数据 |
+| 图片直接在消息气泡中显示     | 提升用户体验，无需额外点击            |
+| 文件类型基于扩展名判断       | 简单有效，不需要复杂的 MIME 类型检测  |
 
 ## Issues Encountered
 
-| Issue | Resolution |
-| ----- | ---------- |
-|       |            |
+| Issue                                                            | Resolution                     |
+| ---------------------------------------------------------------- | ------------------------------ |
+| fileApi.uploadFile 返回 fileId，但 sendFileMessage 需要 filePath | 需要统一参数或修改调用方式     |
+| WebSocket 接收文件消息时未设置 file_path 和 file_size            | 需要修改 websocket.rs 处理逻辑 |
+| 后端缺少 upload_file 和 get_file_data 命令                       | 需要在 lib.rs 中注册这两个命令 |
 
 ## Resources
 
-- 项目依赖已包含Tailwind CSS v4
-- 现有组件可作为参考
-- Svelte 5文档: https://svelte.dev/docs
-- Tailwind响应式设计: https://tailwindcss.com/docs/responsive-design
-
-## 详细设计方案
-
-### 组件结构规划
-
-```
-src/
-├── routes/
-│   ├── +page.svelte           # 主页面（桌面端三栏/移动端列表）
-│   ├── +layout.svelte         # 全局布局（主题切换器、主题Provider）
-│   └── chat/[uuid].svelte     # 聊天详情页（仅移动端使用）
-├── components/
-│   ├── theme/
-│   │   ├── ThemeToggle.svelte # 主题切换按钮（亮色/暗色）
-│   │   └── ThemeProvider.svelte # 主题Provider（CSS变量）
-│   ├── layout/
-│   │   ├── MainLayout.svelte  # 主布局容器（桌面端三栏）
-│   │   ├── ContactList.svelte # 联系人列表（左栏）
-│   │   ├── ConversationList.svelte # 聊天列表（中栏）
-│   │   └── ChatWindow.svelte  # 聊天窗口（右栏）
-│   └── chat/
-│       ├── MessageBubble.svelte # 消息气泡组件
-│       ├── ChatInput.svelte   # 聊天输入框
-│       └── ChatHeader.svelte  # 聊天顶部导航
-```
-
-### 主题变量设计 (CSS Variables)
-
-在 `src/app.css` 中定义：
-
-```css
-:root {
-  /* 亮色模式 */
-  --bg-primary: #ffffff;
-  --bg-secondary: #f5f5f5;
-  --bg-tertiary: #e5e5e5;
-  --text-primary: #1a1a1a;
-  --text-secondary: #666666;
-  --border-color: #e0e0e0;
-  --accent-from: #6366f1; /* indigo-500 */
-  --accent-to: #9333ea; /* purple-600 */
-  --bubble-self: linear-gradient(
-    to right,
-    var(--accent-from),
-    var(--accent-to)
-  );
-  --bubble-other: #ffffff;
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-}
-
-.dark {
-  /* 暗色模式 */
-  --bg-primary: #1a1a1a;
-  --bg-secondary: #2d2d2d;
-  --bg-tertiary: #3d3d3d;
-  --text-primary: #f5f5f5;
-  --text-secondary: #a0a0a0;
-  --border-color: #3d3d3d;
-  --bubble-other: #2d2d2d;
-}
-```
-
-### 响应式断点策略
-
-使用Tailwind默认断点：
-
-- `sm: 640px` - 小平板
-- `md: 768px` - 平板
-- `lg: 1024px` - 桌面（三栏布局）
-- `xl: 1280px` - 大桌面
-
-### 页面布局策略
-
-#### 桌面端 (≥1024px) - 三栏布局
-
-```
-+----------------+----------------+-----------------------+
-|  联系人列表    |   聊天列表     |      聊天窗口         |
-|  (固定280px)  |   (固定320px)  |      (自适应)         |
-|                |                |                       |
-| - 在线设备     | - 最近对话     | - 消息列表            |
-| - 离线设备     | - 未读计数     | - 消息气泡            |
-|                | - 最后消息     | - 输入框              |
-+----------------+----------------+-----------------------+
-```
-
-#### 平板端 (768px-1023px) - 双栏布局
-
-```
-+----------------+-----------------------+
-| 联系人/聊天列表 |      聊天窗口         |
-|   (可切换)     |      (自适应)         |
-|                |                       |
-| Tab1: 联系人   | - 消息列表            |
-| Tab2: 聊天     | - 消息气泡            |
-|                | - 输入框              |
-+----------------+-----------------------+
-```
-
-#### 移动端 (<768px) - 单栏布局
-
-```
-+-------------------+
-|    聊天列表页      |
-|                   |
-| - 最近对话        |
-| - 未读计数        |
-| - 最后消息        |
-|                   |
-| [点击进入聊天]     |
-+-------------------+
-        ↓ 路由切换
-+-------------------+
-|    聊天详情页      |
-|                   |
-| [← 返回] 对话标题 |
-| ----------------  |
-|                   |
-|  消息列表         |
-|  (滚动区域)       |
-|                   |
-| ----------------  |
-| [输入框] [发送]   |
-+-------------------+
-```
-
-### 组件职责说明
-
-#### ThemeToggle.svelte
-
-- 切换亮色/暗色模式
-- 将主题保存到 localStorage
-- 监听系统主题偏好（可选）
-
-#### ThemeProvider.svelte
-
-- 提供主题上下文
-- 设置CSS变量
-- 响应主题切换事件
-
-#### MainLayout.svelte
-
-- 响应式布局容器
-- 根据屏幕尺寸显示不同组件
-- 管理选中对话状态
-
-#### ContactList.svelte
-
-- 显示所有设备（在线/离线）
-- 设备头像（渐变色）
-- 在线状态指示器
-- 点击开始新对话
-
-#### ConversationList.svelte
-
-- 显示最近对话
-- 最后消息预览
-- 未读消息计数
-- 时间戳
-- 点击打开聊天
-
-#### ChatWindow.svelte
-
-- 显示选中对话的消息列表
-- 消息气泡组件
-- 聊天输入框
-- 顶部导航（桌面端显示）
-
-#### MessageBubble.svelte
-
-- 消息气泡渲染
-- 自己消息（右对齐，渐变色）
-- 对方消息（左对齐，白色）
-- 时间戳显示
-- 文件消息支持
-
-#### ChatInput.svelte
-
-- 文本输入框
-- 发送按钮
-- 支持回车发送
-- 文件上传按钮（待实现）
-
-#### ChatHeader.svelte
-
-- 显示当前对话信息
-- 返回按钮（移动端）
-- 对话者昵称
-- 在线状态
-
-### 实现优先级
-
-1. **Phase 3.1**: 基础结构
-   - 创建 app.css 主题变量
-   - 创建 ThemeProvider 组件
-   - 创建 ThemeToggle 组件
-   - 更新 +layout.svelte
-
-2. **Phase 3.2**: 布局组件
-   - 创建 MainLayout 组件
-   - 创建 ContactList 组件
-   - 创建 ConversationList 组件
-   - 重构 +page.svelte 使用新布局
-
-3. **Phase 3.3**: 聊天组件
-   - 创建 ChatWindow 组件
-   - 创建 MessageBubble 组件
-   - 创建 ChatInput 组件
-   - 创建 ChatHeader 组件
-   - 重构 chat/[uuid].svelte
-
-4. **Phase 3.4**: 响应式优化
-   - 添加移动端/桌面端适配
-   - 测试不同屏幕尺寸
-   - 调整样式细节
+- Tauri 文件选择 API: https://v2.tauri.app/plugin/dialog/
+- Tauri 文件系统 API: https://v2.tauri.app/plugin/fs/
+- SvelteKit 路由: https://kit.svelte.dev/docs/routing
 
 ## Visual/Browser Findings
 
-- 查看现有+page.svelte: 双栏布局，设备列表和聊天记录并排显示
-- 查看现有chat/[uuid].svelte: 单页面聊天窗口，包含消息列表和输入框
-- 现有设计使用渐变色头像和现代卡片风格
-
-## 已创建文件清单
-
-### 主题组件
-
-- `src/lib/components/theme/ThemeProvider.svelte` - 主题提供者组件
-- `src/lib/components/theme/ThemeToggle.svelte` - 主题切换按钮
-- `src/lib/components/theme/index.ts` - 主题组件导出
-
-### 布局组件
-
-- `src/lib/components/layout/ContactList.svelte` - 联系人列表组件
-- `src/lib/components/layout/ConversationList.svelte` - 聊天列表组件
-- `src/lib/components/layout/MainLayout.svelte` - 主布局组件
-- `src/lib/components/layout/index.ts` - 布局组件导出
-
-### 聊天组件
-
-- `src/lib/components/chat/ChatWindow.svelte` - 聊天窗口组件
-- `src/lib/components/chat/MessageBubble.svelte` - 消息气泡组件
-- `src/lib/components/chat/ChatHeader.svelte` - 聊天头部组件
-- `src/lib/components/chat/ChatInput.svelte` - 聊天输入框组件
-- `src/lib/components/chat/index.ts` - 聊天组件导出
-
-### 根导出
-
-- `src/lib/components/index.ts` - 组件根导出
-- `src/lib/index.ts` - lib 根导出
-
-### 更新的文件
-
-- `src/app.css` - 添加了主题变量（亮色/暗色模式）
-- `src/routes/+layout.svelte` - 使用 ThemeProvider 包裹
-- `src/routes/+page.svelte` - 使用 MainLayout
-- `src/routes/chat/[uuid].svelte` - 使用新聊天组件
-- `src/lib/stores/chat.ts` - 移除重复的 selectedDevice
-- `svelte.config.ts` - 添加 $components 别名
+- 查看现有 ChatInput.svelte: 只有文本输入框和发送按钮，没有文件选择按钮
+- 查看 MessageBubble.svelte: 文件消息仅显示 `[文件: type]` 占位符
+- 查看 MainLayout.svelte: selectContact 函数只修改状态，没有路由跳转
 
 ---
 

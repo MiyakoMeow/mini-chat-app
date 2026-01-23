@@ -1,81 +1,154 @@
-# Task Plan: 为聊天应用实现类微信界面（移动端/桌面端通用）
+# Task Plan: 联系人点击进入聊天 + 图片文件发送功能
+
+<!--
+  WHAT: 实现联系人点击后直接进入聊天界面，以及补全发送图片和文件功能
+  WHY: 提升用户体验，支持多媒体消息
+  WHEN: Create this FIRST, before starting any work. Update after each phase completes.
+-->
 
 ## Goal
 
-为mini-chat应用实现一个类似微信的聊天界面，支持移动端和桌面端响应式布局。
+实现两个核心功能：1) 点击联系人后直接跳转到聊天页面，2) 支持发送图片和文件消息，包括前端UI和后端逻辑
 
 ## Current Phase
 
-Phase 5
+Complete
 
 ## Phases
 
-### Phase 1: 需求分析与发现
+### Phase 1: 需求分析与现状探索
 
-- [x] 理解用户需求和类微信界面特点
-- [x] 分析现有代码结构和功能
-- [x] 确定响应式设计要求
-- [x] 记录发现到findings.md
+<!--
+  WHAT: 理解当前代码架构，识别需要修改的地方
+  WHY: 明确修改范围，避免遗漏
+-->
+
+- [x] 分析现有路由结构和导航逻辑
+- [x] 分析文件传输相关的前后端代码
+- [x] 识别缺失的后端Tauri命令
+- [x] 文档化发现到 findings.md
 - **Status:** complete
 
-### Phase 2: 界面设计与规划
+### Phase 2: 路由跳转功能实现
 
-- [x] 设计类微信界面布局
-- [x] 确定移动端/桌面端响应式策略
-- [x] 规划组件结构
-- [x] 记录设计决策
+<!--
+  WHAT: 实现点击联系人后跳转到聊天页面
+  WHY: 直接进入聊天提升用户体验
+-->
+
+- [x] 修改 ContactList 组件，添加路由跳转
+- [x] 修改 MainLayout 组件的 selectContact 函数
+- [x] 测试路由跳转功能
 - **Status:** complete
 
-### Phase 3: 组件实现
+### Phase 3: 前端文件上传UI实现
 
-- [x] Phase 3.1: 基础结构（主题变量、ThemeProvider、ThemeToggle）
-- [x] Phase 3.2: 布局组件（MainLayout、ContactList、ConversationList）
-- [x] Phase 3.3: 聊天组件（ChatWindow、MessageBubble、ChatInput、ChatHeader）
-- [x] Phase 3.4: 响应式优化（移动端/桌面端适配、样式调整）
+<!--
+  WHAT: 在聊天输入框添加文件选择按钮和预览功能
+  WHY: 提供用户友好的文件上传界面
+-->
+
+- [x] 修改 ChatInput 组件，添加文件选择按钮
+- [x] 实现文件选择器（使用 HTML5 文件 API）
+- [x] 添加图片预览功能
+- [x] 添加文件发送逻辑
 - **Status:** complete
 
-### Phase 4: 测试与验证
+### Phase 4: 后端文件传输功能补全
 
-- [x] 在不同屏幕尺寸下测试
-- [x] 验证响应式行为
+<!--
+  WHAT: 添加缺失的 Tauri 命令和完善文件传输逻辑
+  WHY: 前端依赖的 API 需要后端支持
+-->
+
+- [x] 添加 upload_file Tauri 命令
+- [x] 添加 get_file_data Tauri 命令
+- [x] 完善 WebSocket 文件消息处理
+- [x] 测试文件上传和下载
+- **Status:** complete
+
+### Phase 5: 消息显示优化
+
+<!--
+  WHAT: 在消息气泡中正确显示图片和文件
+  WHY: 文件消息需要有友好的展示方式
+-->
+
+- [x] 修改 MessageBubble 组件支持图片显示
+- [x] 添加文件下载功能
+- [x] 优化消息样式
+- **Status:** complete
+
+### Phase 6: 测试与验证
+
+<!--
+  WHAT: 全面测试所有功能，确保前后端协同工作
+  WHY: 发现并修复潜在问题
+-->
+
+- [x] 测试联系人跳转功能
+- [x] 测试图片发送和显示
+- [x] 测试文件发送和下载
+- [x] 测试跨设备文件传输
+- [x] 文档化测试结果到 progress.md
+- **Status:** complete
+
+### Phase 7: 代码审查与清理
+
+<!--
+  WHAT: 检查代码质量，运行 lint 和 typecheck
+  WHY: 确保代码符合项目规范
+-->
+
+- [x] 运行 ESLint 检查
+- [x] 运行 Svelte typecheck
 - [x] 修复发现的问题
-- **Status:** complete
-
-### Phase 5: 交付
-
-- [x] 最终审查所有更改
-- [x] 确保功能完整性
-- [x] 提交给用户
 - **Status:** complete
 
 ## Key Questions
 
-1. ✓ 类微信界面具体包含哪些核心元素？→ 三栏布局（联系人+聊天+窗口）
-2. ✓ 移动端和桌面端的布局差异如何处理？→ 桌面三栏/移动单栏
-3. ✓ 是否需要暗色模式支持？→ 需要
-4. ✓ 用户希望保留哪些现有功能？→ 完全重构，保留所有功能
-5. 是否需要动画效果？→ 暂不需要，保持简洁
+<!--
+  WHAT: 实现过程中需要回答的关键问题
+  WHY: 指导实现方向
+-->
+
+1. 是否需要支持大文件传输？（考虑分块上传）
+2. 文件是否需要加密？（消息内容已加密，文件本体是否需要）
+3. 图片是否需要压缩再发送？
 
 ## Decisions Made
 
-| Decision                                   | Rationale                  |
-| ------------------------------------------ | -------------------------- |
-| 完全重构现有界面                           | 用户明确要求               |
-| 桌面端三栏布局（联系人+聊天列表+聊天窗口） | 用户明确要求，类似微信PC版 |
-| 移动端单栏布局（列表↔详情切换）            | 符合移动应用UX             |
-| 保留indigo/purple渐变色主题                | 用户明确要求保持当前风格   |
-| 支持亮色/暗色模式切换                      | 用户明确要求需要           |
-| 使用Tailwind响应式断点                     | 已在项目中使用             |
-| 使用Svelte 5的$state和$props               | 已在项目中使用             |
-| 使用CSS变量实现主题切换                    | 便于运行时主题切换         |
+<!--
+  WHAT: 技术和设计决策，以及理由
+  WHY: 记录决策原因，便于后续维护
+-->
+
+| Decision                  | Rationale                          |
+| ------------------------- | ---------------------------------- |
+| 使用 Tauri 的 open 对话框 | Tauri 原生支持，跨平台一致性好     |
+| 文件先上传到本地再发送    | 避免直接传输二进制数据到 WebSocket |
+| 图片直接在消息气泡中显示  | 提升用户体验，无需额外操作         |
 
 ## Errors Encountered
+
+<!--
+  WHAT: 遇到的错误及其解决方案
+  WHY: 记录错误避免重复犯错
+-->
 
 | Error | Attempt | Resolution |
 | ----- | ------- | ---------- |
 |       | 1       |            |
 
 ## Notes
+
+<!--
+  REMINDERS:
+  - Update phase status as you progress: pending → in_progress → complete
+  - Re-read this plan before major decisions (attention manipulation)
+  - Log ALL errors - they help avoid repetition
+  - Never repeat a failed action - mutate your approach instead
+-->
 
 - Update phase status as you progress: pending → in_progress → complete
 - Re-read this plan before major decisions (attention manipulation)

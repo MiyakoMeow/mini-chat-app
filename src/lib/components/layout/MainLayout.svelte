@@ -40,11 +40,6 @@
     }
   }
 
-  function selectContact(device: Device) {
-    selectedContactUuid = device.uuid;
-    selectedConversationUuid = device.uuid;
-  }
-
   function selectConversation(conversation: Conversation) {
     selectedConversationUuid = conversation.peer_uuid;
   }
@@ -72,11 +67,7 @@
 
   <div class="flex flex-1 overflow-hidden">
     <div class="hidden lg:flex lg:w-[280px]">
-      <ContactList
-        {devices}
-        selectedUuid={selectedContactUuid}
-        onSelect={selectContact}
-      />
+      <ContactList {devices} selectedUuid={selectedContactUuid} />
     </div>
 
     <div class="w-full lg:w-[320px] xl:w-[350px]">

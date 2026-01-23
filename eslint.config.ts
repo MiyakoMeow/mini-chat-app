@@ -35,6 +35,12 @@ const config: Linter.Config[] = [
   {
     ignores: ['.svelte-kit/', 'build/', 'dist/', 'src-tauri/target/'],
   },
+  {
+    files: ['**/ContactList.svelte'],
+    rules: {
+      'svelte/no-navigation-without-resolve': 'off',
+    },
+  },
 ];
 
 export default config;

@@ -167,8 +167,16 @@ impl WebSocketService {
             from_uuid: ws_msg.from.clone(),
             to_uuid: ws_msg.to.clone(),
             message_type: crate::models::MessageType::from(ws_msg.message_type.as_str()),
-            content: if ws_msg.message_type == "text" { Some(content_str) } else { None },
-            file_path: None,
+            content: if ws_msg.message_type == "text" {
+                Some(content_str.clone())
+            } else {
+                None
+            },
+            file_path: if ws_msg.message_type != "text" {
+                Some(content_str.clone())
+            } else {
+                None
+            },
             file_size: None,
             encrypted_content: ws_msg.encrypted_data.clone(),
             timestamp: chrono::DateTime::from_timestamp(ws_msg.timestamp, 0)

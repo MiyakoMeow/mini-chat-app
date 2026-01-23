@@ -2,6 +2,7 @@
   import { page } from '$app/stores';
   import { tick } from 'svelte';
   import type { Message, Device } from '$lib/types';
+  import { MessageType } from '$lib/models';
   import { chatApi, deviceApi } from '$lib/api/chat';
   import MessageBubble from '$lib/components/chat/MessageBubble.svelte';
   import ChatInput from '$lib/components/chat/ChatInput.svelte';
@@ -78,6 +79,33 @@
     }
   }
 
+  async function handleSendFile(
+    fileId: string,
+    fileSize: number,
+    messageType: MessageType
+  ) {
+    if (!uuid) {
+      return;
+    }
+
+    try {
+      const message = await chatApi.sendFileMessage(
+        uuid,
+        fileId,
+        fileSize,
+        messageType as 'image' | 'video'
+      );
+      messages = [...messages, message];
+      await tick();
+      scrollToBottom();
+
+      const conversationUuid = await getConversationUuid(uuid);
+      await chatApi.markMessagesRead(conversationUuid);
+    } catch (error) {
+      console.error('发送文件失败:', error);
+    }
+  }
+
   function isLocalMessage(message: Message): boolean {
     return message.to_uuid === uuid;
   }
@@ -144,5 +172,9 @@
     {/if}
   </div>
 
-  <ChatInput disabled={!isOnline} onSend={handleSendText} />
+  <ChatInput
+    disabled={!isOnline}
+    onSend={handleSendText}
+    onSendFile={handleSendFile}
+  />
 </div>

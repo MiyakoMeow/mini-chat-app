@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Message, Device } from '$lib/types';
+  import { MessageType } from '$lib/models';
   import { chatApi, deviceApi } from '$lib/api/chat';
   import MessageBubble from './MessageBubble.svelte';
   import ChatHeader from './ChatHeader.svelte';
@@ -76,6 +77,31 @@
     }
   }
 
+  async function handleSendFile(
+    fileId: string,
+    fileSize: number,
+    messageType: MessageType
+  ) {
+    if (!conversationUuid) {
+      return;
+    }
+
+    try {
+      const message = await chatApi.sendFileMessage(
+        conversationUuid,
+        fileId,
+        fileSize,
+        messageType as 'image' | 'video'
+      );
+      messages = [...messages, message];
+      await tick();
+      scrollToBottom();
+      onNewMessage();
+    } catch (error) {
+      console.error('发送文件失败:', error);
+    }
+  }
+
   function scrollToBottom() {
     if (chatContainer) {
       chatContainer.scrollTop = chatContainer.scrollHeight;
@@ -120,5 +146,6 @@
   <ChatInput
     disabled={!conversationUuid || !isOnline}
     onSend={handleSendText}
+    onSendFile={handleSendFile}
   />
 </div>
