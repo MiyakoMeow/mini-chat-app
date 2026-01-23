@@ -1,0 +1,133 @@
+use anyhow::Result;
+use std::sync::Arc;
+use tokio::sync::Mutex;
+use crate::database::Database;
+use crate::models::{Message, Conversation};
+use crate::services::DeviceService;
+
+/// 聊天服务
+pub struct ChatService {
+    db: Arc<Mutex<Database>>,
+    device_service: Arc<DeviceService>,
+}
+
+impl ChatService {
+    /// 创建聊天服务
+    pub fn new(db: Arc<Mutex<Database>>, device_service: Arc<DeviceService>) -> Result<Self> {
+        Ok(Self {
+            db,
+            device_service,
+        })
+    }
+    
+    /// 保存消息
+    pub async fn save_message(&self, message: &Message) -> Result<()> {
+        let mut db = self.db.lock().await;
+        db.save_message(message)?;
+        Ok(())
+    }
+    
+    /// 获取对话列表
+    pub async fn get_conversations(&self) -> Result<Vec<Conversation>> {
+        let db = self.db.lock().await;
+        db.get_conversations()
+    }
+    
+    /// 获取对话消息
+    pub async fn get_messages(&self, conversation_uuid: &str, limit: Option<i64>) -> Result<Vec<Message>> {
+        let db = self.db.lock().await;
+        db.get_messages(conversation_uuid, limit)
+    }
+    
+    /// 标记消息为已读
+    pub async fn mark_messages_read(&self, conversation_uuid: &str) -> Result<()> {
+        let mut db = self.db.lock().await;
+        db.mark_messages_read(conversation_uuid)?;
+        Ok(())
+    }
+    
+    /// 生成对话UUID
+    pub fn get_conversation_uuid(&self, local_uuid: &str, peer_uuid: &str) -> String {
+        let mut uuids = vec![local_uuid.to_string(), peer_uuid.to_string()];
+        uuids.sort();
+        uuids.join("-")
+    }
+    
+    /// 发送文本消息
+    pub async fn send_text_message(
+        &self,
+        to_uuid: &str,
+        content: &str,
+    ) -> Result<Message> {
+        let local_uuid = self.device_service.get_local_uuid();
+        let conversation_uuid = self.get_conversation_uuid(local_uuid, to_uuid);
+        
+        // 获取接收者设备
+        let device = self.device_service.get_device(to_uuid).await?;
+        
+        // 获取加密服务
+        let crypto_service = self.device_service.get_crypto_service();
+        
+        // 加密消息
+        let shared_key = crypto_service.derive_shared_key(&device.public_key)?;
+        let encrypted_content = crypto_service.encrypt(content.as_bytes(), &shared_key)?;
+        
+        let message = Message {
+            id: None,
+            conversation_uuid,
+            from_uuid: local_uuid.to_string(),
+            to_uuid: to_uuid.to_string(),
+            message_type: crate::models::MessageType::Text,
+            content: Some(content.to_string()),
+            file_path: None,
+            file_size: None,
+            encrypted_content,
+            timestamp: chrono::Utc::now(),
+            is_read: false,
+        };
+        
+        self.save_message(&message).await?;
+        
+        Ok(message)
+    }
+    
+    /// 发送文件消息
+    pub async fn send_file_message(
+        &self,
+        to_uuid: &str,
+        file_path: &str,
+        file_size: i64,
+        message_type: crate::models::MessageType,
+    ) -> Result<Message> {
+        let local_uuid = self.device_service.get_local_uuid();
+        let conversation_uuid = self.get_conversation_uuid(local_uuid, to_uuid);
+        
+        // 获取接收者设备
+        let device = self.device_service.get_device(to_uuid).await?;
+        
+        // 获取加密服务
+        let crypto_service = self.device_service.get_crypto_service();
+        
+        // 加密文件路径作为消息内容
+        let shared_key = crypto_service.derive_shared_key(&device.public_key)?;
+        let encrypted_content = crypto_service.encrypt(file_path.as_bytes(), &shared_key)?;
+        
+        let message = Message {
+            id: None,
+            conversation_uuid,
+            from_uuid: local_uuid.to_string(),
+            to_uuid: to_uuid.to_string(),
+            message_type,
+            content: None,
+            file_path: Some(file_path.to_string()),
+            file_size: Some(file_size),
+            encrypted_content,
+            timestamp: chrono::Utc::now(),
+            is_read: false,
+        };
+        
+        self.save_message(&message).await?;
+        
+        Ok(message)
+    }
+}

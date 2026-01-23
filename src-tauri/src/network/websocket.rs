@@ -1,0 +1,196 @@
+use anyhow::Result;
+use tokio::net::TcpListener;
+use tokio_tungstenite::{accept_async, tungstenite::Message as WsMessage};
+use futures_util::StreamExt;
+use std::sync::Arc;
+use std::collections::HashMap;
+use tokio::sync::{broadcast, Mutex};
+use serde_json;
+use crate::models::{WebSocketMessage, Message};
+use crate::services::{ChatService, DeviceService};
+use crate::utils::crypto::CryptoService;
+
+/// WebSocket服务
+#[derive(Clone)]
+pub struct WebSocketService {
+    clients: Arc<Mutex<HashMap<String, tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>>>>,
+    message_sender: broadcast::Sender<Message>,
+    device_service: Arc<DeviceService>,
+    chat_service: Arc<ChatService>,
+    crypto_service: Arc<CryptoService>,
+}
+
+impl WebSocketService {
+    /// 创建WebSocket服务
+    pub fn new(
+        device_service: Arc<DeviceService>,
+        chat_service: Arc<ChatService>,
+        crypto_service: Arc<CryptoService>,
+    ) -> (Self, broadcast::Receiver<Message>) {
+        let (message_sender, message_receiver) = broadcast::channel(1000);
+        
+        let service = Self {
+            clients: Arc::new(Mutex::new(HashMap::new())),
+            message_sender,
+            device_service,
+            chat_service,
+            crypto_service,
+        };
+        
+        (service, message_receiver)
+    }
+    
+    /// 启动WebSocket服务
+    pub async fn start(&self, port: u16) -> Result<()> {
+        let addr = format!("0.0.0.0:{}", port);
+        let listener = TcpListener::bind(&addr).await?;
+        
+        tracing::info!("WebSocket服务启动在: {}", addr);
+        
+        while let Ok((stream, addr)) = listener.accept().await {
+            let clients = Arc::clone(&self.clients);
+            let message_sender = self.message_sender.clone();
+            let device_service = Arc::clone(&self.device_service);
+            let chat_service = Arc::clone(&self.chat_service);
+            let crypto_service = Arc::clone(&self.crypto_service);
+            
+            tokio::spawn(async move {
+                match accept_async(stream).await {
+                    Ok(ws_stream) => {
+                        let client_uuid = addr.to_string();
+                        
+                        // 添加客户端
+                        {
+                            let mut clients = clients.lock().await;
+                            clients.insert(client_uuid.clone(), ws_stream);
+                        }
+                        
+                        tracing::info!("客户端连接: {}", client_uuid);
+                        
+                        // 处理消息
+                        Self::handle_client(
+                            client_uuid,
+                            Arc::clone(&clients),
+                            message_sender,
+                            device_service,
+                            chat_service,
+                            crypto_service,
+                        ).await;
+                    }
+                    Err(e) => {
+                        tracing::error!("WebSocket握手失败: {}", e);
+                    }
+                }
+            });
+        }
+        
+        Ok(())
+    }
+    
+    /// 处理客户端连接
+    async fn handle_client(
+        client_id: String,
+        clients: Arc<Mutex<HashMap<String, tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>>>>,
+        message_sender: broadcast::Sender<Message>,
+        device_service: Arc<DeviceService>,
+        chat_service: Arc<ChatService>,
+        crypto_service: Arc<CryptoService>,
+    ) {
+        let mut receiver = {
+            let mut clients = clients.lock().await;
+            if let Some(client) = clients.remove(&client_id) {
+                client.split().1
+            } else {
+                return;
+            }
+        };
+        
+        while let Some(msg) = receiver.next().await {
+            match msg {
+                Ok(WsMessage::Text(text)) => {
+                    if let Ok(ws_msg) = serde_json::from_str::<WebSocketMessage>(&text) {
+                        match Self::process_websocket_message(
+                            &ws_msg,
+                            &device_service,
+                            &chat_service,
+                            &crypto_service,
+                        ).await {
+                            Ok(message) => {
+                                // 广播消息给所有客户端
+                                let _ = message_sender.send(message);
+                            }
+                            Err(e) => {
+                                tracing::error!("处理WebSocket消息失败: {}", e);
+                            }
+                        }
+                    }
+                }
+                Ok(WsMessage::Close(_)) => {
+                    tracing::info!("客户端断开连接: {}", client_id);
+                    break;
+                }
+                Err(e) => {
+                    tracing::error!("WebSocket错误: {}", e);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        
+        // 移除客户端
+        {
+            let mut clients = clients.lock().await;
+            clients.remove(&client_id);
+        }
+    }
+    
+    /// 处理WebSocket消息
+    async fn process_websocket_message(
+        ws_msg: &WebSocketMessage,
+        device_service: &Arc<DeviceService>,
+        chat_service: &Arc<ChatService>,
+        crypto_service: &Arc<CryptoService>,
+    ) -> Result<Message> {
+        // 获取发送者设备
+        let device = device_service.get_device(&ws_msg.from).await?;
+        
+        // 解密消息
+        let shared_key = crypto_service.derive_shared_key(&device.public_key)?;
+        let decrypted_data = crypto_service.decrypt(&ws_msg.encrypted_data, &shared_key)?;
+        
+        // 解析消息内容
+        let content_str = String::from_utf8(decrypted_data)?;
+        
+        let message = Message {
+            id: None,
+            conversation_uuid: chat_service.get_conversation_uuid(&ws_msg.from, &ws_msg.to),
+            from_uuid: ws_msg.from.clone(),
+            to_uuid: ws_msg.to.clone(),
+            message_type: crate::models::MessageType::from(ws_msg.message_type.as_str()),
+            content: if ws_msg.message_type == "text" { Some(content_str) } else { None },
+            file_path: None,
+            file_size: None,
+            encrypted_content: ws_msg.encrypted_data.clone(),
+            timestamp: chrono::DateTime::from_timestamp(ws_msg.timestamp, 0)
+                .unwrap_or_else(|| chrono::Utc::now()),
+            is_read: false,
+        };
+        
+        // 保存消息
+        chat_service.save_message(&message).await?;
+        
+        Ok(message)
+    }
+    
+    /// 发送消息到所有客户端
+    pub async fn broadcast_message(&self, _message: &Message) -> Result<()> {
+        let clients = self.clients.lock().await;
+
+        for (_key, _client) in clients.iter() {
+            // 这里需要实现消息转发逻辑
+            // 暂时跳过实现
+        }
+        
+        Ok(())
+    }
+}
