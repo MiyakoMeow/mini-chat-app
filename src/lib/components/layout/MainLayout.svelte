@@ -6,6 +6,10 @@
   import ConversationList from '$lib/components/layout/ConversationList.svelte';
   import ChatWindow from '$lib/components/chat/ChatWindow.svelte';
   import ThemeToggle from '$lib/components/theme/ThemeToggle.svelte';
+  import Users from '@lucide/svelte/icons/users';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
+  import MessageSquareText from '@lucide/svelte/icons/message-square-text';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 
   let devices: Device[] = $state([]);
   let conversations: Conversation[] = $state([]);
@@ -101,19 +105,7 @@
             class="text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
             aria-label="返回对话列表"
           >
-            <svg
-              class="h-6 w-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M15 19l-7-7 7-7"
-              />
-            </svg>
+            <ChevronLeft class="h-6 w-6" />
           </button>
           <h2 class="flex-1 font-semibold text-[var(--text-primary)]">对话</h2>
         </div>
@@ -134,7 +126,7 @@
     </div>
 
     <div
-      class="fixed right-0 bottom-0 left-0 border-t border-[var(--border-color)] bg-[var(--bg-primary)] pb-[env(safe-area-inset-bottom)] lg:hidden"
+      class="fixed right-0 bottom-0 left-0 z-50 border-t border-[var(--border-color)] bg-[var(--bg-primary)] pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <div class="flex justify-around">
         <button
@@ -143,20 +135,9 @@
           class="flex flex-1 flex-col items-center py-3"
           class:text-[hsl(var(--primary))]={mobileTab === 'contacts'}
           class:text-[var(--text-secondary)]={mobileTab !== 'contacts'}
+          aria-label="联系人标签页"
         >
-          <svg
-            class="h-6 w-6"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-            />
-          </svg>
+          <Users class="h-6 w-6" />
           <span class="mt-1 text-xs">联系人</span>
         </button>
 
@@ -166,20 +147,9 @@
           class="flex flex-1 flex-col items-center py-3"
           class:text-[hsl(var(--primary))]={mobileTab === 'conversations'}
           class:text-[var(--text-secondary)]={mobileTab !== 'conversations'}
+          aria-label="聊天标签页"
         >
-          <svg
-            class="h-6 w-6"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-            />
-          </svg>
+          <MessageSquare class="h-6 w-6" />
           <span class="mt-1 text-xs">聊天</span>
         </button>
 
@@ -189,20 +159,9 @@
           class="flex flex-1 flex-col items-center py-3"
           class:text-[hsl(var(--primary))]={mobileTab === 'chat'}
           class:text-[var(--text-secondary)]={mobileTab !== 'chat'}
+          aria-label="对话标签页"
         >
-          <svg
-            class="h-6 w-6"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-            />
-          </svg>
+          <MessageSquareText class="h-6 w-6" />
           <span class="mt-1 text-xs">对话</span>
         </button>
       </div>

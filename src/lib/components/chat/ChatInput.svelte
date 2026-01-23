@@ -1,6 +1,9 @@
 <script lang="ts">
   import { fileApi } from '$lib/api/chat';
   import { MessageType } from '$lib/models';
+  import Image from '@lucide/svelte/icons/image';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     disabled?: boolean;
@@ -96,7 +99,7 @@
       } else if (selectedFile.type === 'video') {
         messageType = MessageType.Video;
       } else {
-        messageType = MessageType.Image;
+        messageType = MessageType.File;
       }
 
       await onSendFile(fileId, selectedFile.data.length, messageType);
@@ -117,7 +120,7 @@
 </script>
 
 <div
-  class="border-t border-gray-200 bg-white px-4 py-3 dark:border-[var(--border-color)] dark:bg-[var(--bg-primary)]"
+  class="border-t border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-3"
 >
   {#if showPreview && selectedFile}
     <div
@@ -137,19 +140,7 @@
         <div
           class="flex h-16 w-16 items-center justify-center rounded bg-[var(--bg-secondary)]"
         >
-          <svg
-            class="h-8 w-8 text-[var(--text-secondary)]"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-            />
-          </svg>
+          <FileText class="h-8 w-8 text-[var(--text-secondary)]" />
         </div>
       {/if}
       <div class="flex-1">
@@ -166,19 +157,7 @@
         aria-label="取消选择"
         class="rounded-full p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]"
       >
-        <svg
-          class="h-5 w-5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M6 18L18 6M6 6l12 12"
-          />
-        </svg>
+        <X class="h-5 w-5" />
       </button>
     </div>
   {/if}
@@ -198,19 +177,7 @@
       title="选择文件"
       {disabled}
     >
-      <svg
-        class="h-6 w-6"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-        />
-      </svg>
+      <Image class="h-6 w-6" />
     </button>
 
     <input
@@ -219,6 +186,7 @@
       bind:value={input}
       onkeydown={handleKeydown}
       placeholder="输入消息..."
+      aria-label="消息输入框"
       {disabled}
       class="flex-1 resize-none rounded-lg border border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-2 text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:ring-2 focus:ring-[hsl(var(--ring))] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
       autocomplete="off"

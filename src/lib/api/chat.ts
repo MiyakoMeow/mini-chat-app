@@ -20,7 +20,7 @@ export const chatApi = {
     toUuid: string,
     filePath: string,
     fileSize: number,
-    messageType: 'image' | 'video'
+    messageType: 'image' | 'video' | 'file'
   ): Promise<Message> {
     return invoke('send_file_message', {
       toUuid,

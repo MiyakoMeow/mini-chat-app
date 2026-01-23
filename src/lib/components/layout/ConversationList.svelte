@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Conversation } from '$lib/types';
+  import { formatTime } from '$lib/utils';
+  import Avatar from '$lib/components/ui/Avatar.svelte';
 
   interface Props {
     conversations: Conversation[];
@@ -8,23 +10,6 @@
   }
 
   let { conversations, selectedUuid, onSelect }: Props = $props();
-
-  function formatTime(date: Date): string {
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const minutes = Math.floor(diff / (1000 * 60));
-
-    if (minutes < 1) {
-      return '刚刚';
-    }
-    if (minutes < 60) {
-      return `${minutes}分钟前`;
-    }
-    if (minutes < 1440) {
-      return `${Math.floor(minutes / 60)}小时前`;
-    }
-    return date.toLocaleDateString();
-  }
 </script>
 
 <div
@@ -43,13 +28,9 @@
           {selectedUuid === conv.peer_uuid
           ? 'bg-[hsl(var(--accent))] dark:bg-[hsl(var(--accent))]'
           : ''}"
+        aria-label="与 {conv.peer_nickname || '未知用户'} 的对话"
       >
-        <div
-          class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full
-            bg-gradient-to-br from-[hsl(var(--message-other-gradient-from))] to-[hsl(var(--message-other-gradient-to))] text-sm font-semibold text-white"
-        >
-          {(conv.peer_nickname?.charAt(0) || '?').toUpperCase()}
-        </div>
+        <Avatar name={conv.peer_nickname} variant="other" />
         <div class="min-w-0 flex-1 text-left">
           <div class="relative flex items-center justify-between">
             <span class="truncate font-medium text-[var(--text-primary)]">
@@ -58,6 +39,7 @@
             {#if conv.unread_count > 0}
               <span
                 class="ml-2 flex-shrink-0 rounded-full bg-[hsl(var(--unread-badge))] px-1.5 py-0.5 text-xs font-bold text-white"
+                aria-label="{conv.unread_count} 条未读消息"
               >
                 {conv.unread_count}
               </span>

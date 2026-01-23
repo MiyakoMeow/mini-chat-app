@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import type { Device } from '$lib/types';
+  import Avatar from '$lib/components/ui/Avatar.svelte';
 
   interface Props {
     devices: Device[];
@@ -30,13 +31,9 @@
           {selectedUuid === device.uuid
           ? 'bg-[hsl(var(--accent))] dark:bg-[hsl(var(--accent))]'
           : ''}"
+        aria-label="与 {device.nickname || '未知设备'} 聊天"
       >
-        <div
-          class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full
-            bg-gradient-to-br from-[hsl(var(--message-other-gradient-from))] to-[hsl(var(--message-other-gradient-to))] text-sm font-semibold text-white"
-        >
-          {(device.nickname?.charAt(0) || '?').toUpperCase()}
-        </div>
+        <Avatar name={device.nickname} variant="other" />
         <div class="min-w-0 flex-1 text-left">
           <div class="truncate font-medium text-[var(--text-primary)]">
             {device.nickname || '未知设备'}

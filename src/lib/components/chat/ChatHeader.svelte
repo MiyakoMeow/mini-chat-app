@@ -7,17 +7,16 @@
 </script>
 
 <div
-  class="flex items-center gap-2 border-b border-gray-200 bg-white px-4 py-3 dark:border-[var(--border-color)] dark:bg-[var(--bg-primary)]"
+  class="flex items-center gap-2 border-b border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-3"
 >
-  <span class="font-semibold text-gray-800 dark:text-[var(--text-primary)]">
-    对话
-  </span>
+  <span class="font-semibold text-[var(--text-primary)]"> 对话 </span>
   <span
     class="h-2 w-2 rounded-full {isOnline
       ? 'bg-[hsl(var(--online-status))]'
       : 'bg-[hsl(var(--offline-status))]'}"
+    aria-label={isOnline ? '在线' : '离线'}
   ></span>
-  <span class="text-sm text-gray-600 dark:text-[var(--text-secondary)]">
+  <span class="text-sm text-[var(--text-secondary)]">
     {isOnline ? '在线' : '离线'}
   </span>
 </div>
