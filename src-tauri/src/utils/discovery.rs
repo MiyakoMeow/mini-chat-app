@@ -36,7 +36,7 @@ pub fn validate_discovery_packet(packet: &DiscoveryPacket) -> bool {
     }
 
     // 验证UUID格式
-    if let Err(_) = uuid::Uuid::parse_str(&packet.uuid) {
+    if uuid::Uuid::parse_str(&packet.uuid).is_err() {
         return false;
     }
 

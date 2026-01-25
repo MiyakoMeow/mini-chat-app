@@ -4,11 +4,11 @@ use chacha20poly1305::{
     aead::{Aead, AeadCore, KeyInit, OsRng},
     XChaCha20Poly1305,
 };
-use x25519_dalek::{EphemeralSecret, PublicKey, StaticSecret};
+use x25519_dalek::{PublicKey, StaticSecret};
 
 /// 生成密钥对（用于设备注册）
 pub fn generate_keypair() -> (String, String) {
-    let private_key = StaticSecret::random_from_rng(&mut OsRng);
+    let private_key = StaticSecret::random_from_rng(OsRng);
     let public_key = PublicKey::from(&private_key);
 
     (
@@ -38,10 +38,16 @@ pub struct CryptoService {
     public_key: PublicKey,
 }
 
+impl Default for CryptoService {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CryptoService {
     /// 创建新的加密服务实例
     pub fn new() -> Self {
-        let private_key = StaticSecret::random_from_rng(&mut OsRng);
+        let private_key = StaticSecret::random_from_rng(OsRng);
         let public_key = PublicKey::from(&private_key);
 
         Self {
@@ -81,7 +87,7 @@ impl CryptoService {
     /// XChaCha20-Poly1305加密
     pub fn encrypt(&self, plaintext: &[u8], key: &[u8]) -> Result<String> {
         let cipher_key = chacha20poly1305::Key::from_slice(key);
-        let cipher = XChaCha20Poly1305::new(&cipher_key);
+        let cipher = XChaCha20Poly1305::new(cipher_key);
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
         let ciphertext = cipher
@@ -107,7 +113,7 @@ impl CryptoService {
         let nonce = chacha20poly1305::aead::Nonce::<XChaCha20Poly1305>::from_slice(nonce_bytes);
 
         let cipher_key = chacha20poly1305::Key::from_slice(key);
-        let cipher = XChaCha20Poly1305::new(&cipher_key);
+        let cipher = XChaCha20Poly1305::new(cipher_key);
 
         let plaintext = cipher
             .decrypt(nonce, ciphertext)

@@ -190,7 +190,7 @@ impl WebSocketService {
                                 // 提取文件扩展名
                                 let extension = Self::extract_extension(&content_str);
                                 // 保存到本地文件服务
-                                match self.file_service.save_file(file_data.to_vec(), &extension).await {
+                                match self.file_service.save_file(file_data.to_vec(), extension).await {
                                     Ok(local_file_id) => Some(local_file_id),
                                     Err(e) => {
                                         tracing::error!("保存文件失败: {}", e);
@@ -231,7 +231,7 @@ impl WebSocketService {
             file_size: ws_msg.file_size,
             encrypted_content: ws_msg.encrypted_data.clone(),
             timestamp: chrono::DateTime::from_timestamp(ws_msg.timestamp, 0)
-                .unwrap_or_else(|| chrono::Utc::now()),
+                .unwrap_or_else(chrono::Utc::now),
             is_read: false,
         };
 
@@ -243,7 +243,7 @@ impl WebSocketService {
 
     /// 从文件ID提取扩展名
     fn extract_extension(file_id: &str) -> &str {
-        file_id.split('.').last().unwrap_or("dat")
+        file_id.split('.').next_back().unwrap_or("dat")
     }
     
     /// 发送消息到所有客户端

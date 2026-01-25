@@ -55,7 +55,7 @@ impl ChatService {
     
     /// 生成对话UUID
     pub fn get_conversation_uuid(&self, local_uuid: &str, peer_uuid: &str) -> String {
-        let mut uuids = vec![local_uuid.to_string(), peer_uuid.to_string()];
+        let mut uuids = [local_uuid.to_string(), peer_uuid.to_string()];
         uuids.sort();
         uuids.join("-")
     }

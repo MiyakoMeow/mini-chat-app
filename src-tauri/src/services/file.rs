@@ -82,7 +82,7 @@ impl FileService {
                     let modified_time = chrono::DateTime::from_timestamp(
                         modified.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64,
                         0
-                    ).unwrap_or_else(|| chrono::Utc::now());
+                    ).unwrap_or_else(chrono::Utc::now);
 
                     if now.signed_duration_since(modified_time).num_hours() > 24 {
                         tokio::fs::remove_file(entry.path()).await?;

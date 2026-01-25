@@ -89,9 +89,7 @@ impl HttpService {
         path: &str,
         file_service: Arc<FileService>,
     ) -> Result<()> {
-        if path.starts_with("/file/") {
-            let file_id = &path[6..];
-
+        if let Some(file_id) = path.strip_prefix("/file/") {
             if let Some(file_path) = file_service.get_file_path(file_id).await {
                 if let Ok(contents) = tokio::fs::read(&file_path).await {
                     let mime_type = mime_guess::from_path(&file_path)

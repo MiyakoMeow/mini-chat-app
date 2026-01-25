@@ -57,9 +57,9 @@ impl Database {
                     public_key: row.get(2)?,
                     private_key: row.get(3)?,
                     created_at: DateTime::from_timestamp(row.get(4)?, 0)
-                        .unwrap_or_else(|| Utc::now()),
+                        .unwrap_or_else(Utc::now),
                     last_active: DateTime::from_timestamp(row.get(5)?, 0)
-                        .unwrap_or_else(|| Utc::now()),
+                        .unwrap_or_else(Utc::now),
                 })
             })
             .optional()?;
@@ -133,7 +133,7 @@ impl Database {
                     http_port: row.get(4)?,
                     public_key: row.get(5)?,
                     last_seen: DateTime::from_timestamp(row.get(6)?, 0)
-                        .unwrap_or_else(|| Utc::now()),
+                        .unwrap_or_else(Utc::now),
                     is_online: row.get::<_, i32>(7)? == 1,
                 })
             })?
@@ -213,7 +213,7 @@ impl Database {
 
     /// 获取对话UUID
     fn get_conversation_uuid(local_uuid: &str, peer_uuid: &str) -> String {
-        let mut uuids = vec![local_uuid.to_string(), peer_uuid.to_string()];
+        let mut uuids = [local_uuid.to_string(), peer_uuid.to_string()];
         uuids.sort();
         uuids.join("-")
     }
@@ -239,6 +239,7 @@ impl Database {
     }
 
     /// 统计未读消息
+    #[allow(dead_code)]
     fn count_unread_messages(&self, conversation_uuid: &str) -> Result<i64> {
         let mut stmt = self
             .conn
@@ -276,7 +277,7 @@ impl Database {
                     peer_nickname: row.get(3)?,
                     last_message: row.get(4)?,
                     last_message_time: DateTime::from_timestamp(row.get(5)?, 0)
-                        .unwrap_or_else(|| Utc::now()),
+                        .unwrap_or_else(Utc::now),
                     unread_count: row.get(6)?,
                 })
             })?
@@ -314,7 +315,7 @@ impl Database {
                     file_size: row.get(7)?,
                     encrypted_content: row.get(8)?,
                     timestamp: DateTime::from_timestamp(row.get(9)?, 0)
-                        .unwrap_or_else(|| Utc::now()),
+                        .unwrap_or_else(Utc::now),
                     is_read: row.get::<_, i32>(10)? == 1,
                 })
             })?

@@ -5,7 +5,6 @@ use tokio::sync::Mutex;
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMessage};
 use futures_util::SinkExt;
 use crate::models::{Device, WebSocketMessage};
-use crate::utils::crypto::CryptoService;
 
 /// WebSocket连接包装
 type WebSocketStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
@@ -13,15 +12,19 @@ type WebSocketStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::May
 /// WebSocket客户端服务
 pub struct WebSocketClient {
     connections: Arc<Mutex<HashMap<String, WebSocketStream>>>,
-    crypto_service: Arc<CryptoService>,
+}
+
+impl Default for WebSocketClient {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl WebSocketClient {
     /// 创建WebSocket客户端服务
-    pub fn new(crypto_service: Arc<CryptoService>) -> Self {
+    pub fn new() -> Self {
         Self {
             connections: Arc::new(Mutex::new(HashMap::new())),
-            crypto_service,
         }
     }
 

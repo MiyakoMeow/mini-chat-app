@@ -40,8 +40,7 @@ impl AppState {
         let db = Arc::new(Mutex::new(db));
 
         let device_service = Arc::new(DeviceService::new(local_uuid.clone())?);
-        let crypto_service = Arc::new(CryptoService::new());
-        let websocket_client = Arc::new(Mutex::new(Some(WebSocketClient::new(crypto_service.clone()))));
+        let websocket_client = Arc::new(Mutex::new(Some(WebSocketClient::new())));
 
         let chat_service = Arc::new(ChatService::new(
             db.clone(),
@@ -67,7 +66,7 @@ impl AppState {
         tracing::info!("启动网络服务...");
         
         let mut db = self.db.lock().await;
-        let local_uuid = db.get_or_create_user(&self.device_service.get_local_uuid(), "默认用户")?;
+        let local_uuid = db.get_or_create_user(self.device_service.get_local_uuid(), "默认用户")?;
         drop(db);
         
         let local_uuid_str = local_uuid.uuid.clone();
@@ -278,7 +277,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn test_crypto_service() {
