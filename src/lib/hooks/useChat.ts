@@ -106,11 +106,17 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
     errorMessage = null;
     try {
+      const messageTypeStr: 'image' | 'video' | 'file' =
+        messageType === MessageType.Image
+          ? 'image'
+          : messageType === MessageType.Video
+            ? 'video'
+            : 'file';
       const message = await chatApi.sendFileMessage(
         uuid,
         fileId,
         fileSize,
-        messageType as 'image' | 'video'
+        messageTypeStr
       );
       messages = [...messages, message];
       await tick();

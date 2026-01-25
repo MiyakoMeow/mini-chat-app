@@ -1,9 +1,9 @@
-pub mod discovery;
-pub mod websocket;
-pub mod http;
 pub mod client;
+pub mod discovery;
+pub mod http;
+pub mod websocket;
 
-pub use discovery::DiscoveryService;
-pub use websocket::WebSocketService;
-pub use http::HttpService;
 pub use client::WebSocketClient;
+pub use discovery::DiscoveryService;
+pub use http::HttpService;
+pub use websocket::WebSocketService;

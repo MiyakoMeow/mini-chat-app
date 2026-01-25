@@ -1,14 +1,14 @@
-use anyhow::Result;
-use tokio::net::TcpListener;
-use tokio_tungstenite::{accept_async, tungstenite::Message as WsMessage};
-use futures_util::StreamExt;
-use std::sync::Arc;
-use std::collections::HashMap;
-use tokio::sync::{broadcast, Mutex};
-use serde_json;
-use crate::models::{WebSocketMessage, Message};
+use crate::models::{Message, WebSocketMessage};
 use crate::services::{ChatService, DeviceService, FileService};
 use crate::utils::crypto::CryptoService;
+use anyhow::Result;
+use futures_util::StreamExt;
+use serde_json;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::net::TcpListener;
+use tokio::sync::{broadcast, Mutex};
+use tokio_tungstenite::{accept_async, tungstenite::Message as WsMessage};
 
 /// WebSocket服务
 #[derive(Clone)]
@@ -42,7 +42,7 @@ impl WebSocketService {
 
         (service, message_receiver)
     }
-    
+
     /// 启动WebSocket服务
     pub async fn start(&self, port: u16) -> Result<()> {
         let addr = format!("0.0.0.0:{}", port);
@@ -90,7 +90,8 @@ impl WebSocketService {
                             device_service,
                             chat_service,
                             crypto_service,
-                        ).await;
+                        )
+                        .await;
                     }
                     Err(e) => {
                         tracing::error!("WebSocket握手失败: {}", e);
@@ -101,12 +102,14 @@ impl WebSocketService {
 
         Ok(())
     }
-    
+
     /// 处理客户端连接
     async fn handle_client(
         &self,
         client_id: String,
-        clients: Arc<Mutex<HashMap<String, tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>>>>,
+        clients: Arc<
+            Mutex<HashMap<String, tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>>>,
+        >,
         message_sender: broadcast::Sender<Message>,
         device_service: Arc<DeviceService>,
         chat_service: Arc<ChatService>,
@@ -125,12 +128,15 @@ impl WebSocketService {
             match msg {
                 Ok(WsMessage::Text(text)) => {
                     if let Ok(ws_msg) = serde_json::from_str::<WebSocketMessage>(&text) {
-                        match self.process_websocket_message(
-                            &ws_msg,
-                            &device_service,
-                            &chat_service,
-                            &crypto_service,
-                        ).await {
+                        match self
+                            .process_websocket_message(
+                                &ws_msg,
+                                &device_service,
+                                &chat_service,
+                                &crypto_service,
+                            )
+                            .await
+                        {
                             Ok(message) => {
                                 // 广播消息给所有客户端
                                 let _ = message_sender.send(message);
@@ -172,16 +178,11 @@ impl WebSocketService {
         let device = device_service.get_device(&ws_msg.from).await?;
 
         // 验证签名
-        if let Some(ref signature) = ws_msg.signature {
-            let message_data = serde_json::to_vec(&ws_msg)?;
+        let message_data = serde_json::to_vec(&ws_msg)?;
 
-            if !crypto_service.verify_signature(&device.public_key, &message_data, signature)? {
-                tracing::warn!("消息签名验证失败，可能存在篡改");
-                // 返回错误拒绝接收该消息
-                return Err(anyhow::anyhow!("消息签名验证失败"));
-            }
-        } else {
-            tracing::warn!("收到的消息缺少签名");
+        if !crypto_service.verify_signature(&device.public_key, &message_data, &ws_msg.signature)? {
+            tracing::warn!("消息签名验证失败，可能存在篡改");
+            return Err(anyhow::anyhow!("消息签名验证失败"));
         }
 
         // 解密消息
@@ -196,37 +197,67 @@ impl WebSocketService {
 
         // 如果是文件消息，从发送方的HTTP服务下载文件
         let file_path = if message_type != crate::models::MessageType::Text {
-            if let (Some(http_port), Some(sender_ip)) = (ws_msg.sender_http_port, ws_msg.sender_ip.as_ref()) {
+            if let (Some(http_port), Some(sender_ip)) =
+                (ws_msg.sender_http_port, ws_msg.sender_ip.as_ref())
+            {
                 // 从发送方的HTTP服务下载文件
                 let url = format!("http://{}:{}/file/{}", sender_ip, http_port, content_str);
-                match reqwest::get(&url).await {
-                    Ok(response) => {
-                        match response.bytes().await {
+
+                // 添加重试机制
+                let mut local_file_id = None;
+                for attempt in 0..3 {
+                    match reqwest::get(&url).await {
+                        Ok(response) => match response.bytes().await {
                             Ok(file_data) => {
-                                // 提取文件扩展名
                                 let extension = Self::extract_extension(&content_str);
-                                // 保存到本地文件服务
-                                match self.file_service.save_file(file_data.to_vec(), extension).await {
-                                    Ok(local_file_id) => Some(local_file_id),
+                                match self
+                                    .file_service
+                                    .save_file(file_data.to_vec(), extension)
+                                    .await
+                                {
+                                    Ok(file_id) => {
+                                        local_file_id = Some(file_id);
+                                        break;
+                                    }
                                     Err(e) => {
-                                        tracing::error!("保存文件失败: {}", e);
-                                        Some(content_str.clone())
+                                        tracing::error!(
+                                            "保存文件失败 (尝试 {}/3): {}",
+                                            attempt + 1,
+                                            e
+                                        );
+                                        if attempt == 2 {
+                                            return Err(anyhow::anyhow!("文件保存失败，已重试3次"));
+                                        }
                                     }
                                 }
                             }
                             Err(e) => {
-                                tracing::error!("下载文件失败: {}", e);
-                                Some(content_str.clone())
+                                tracing::error!("下载文件失败 (尝试 {}/3): {}", attempt + 1, e);
+                                if attempt == 2 {
+                                    return Err(anyhow::anyhow!("文件下载失败，已重试3次"));
+                                }
+                            }
+                        },
+                        Err(e) => {
+                            tracing::error!("HTTP请求失败 (尝试 {}/3): {}", attempt + 1, e);
+                            if attempt == 2 {
+                                return Err(anyhow::anyhow!("HTTP请求失败，已重试3次"));
                             }
                         }
                     }
-                    Err(e) => {
-                        tracing::error!("HTTP请求失败: {}", e);
-                        Some(content_str.clone())
-                    }
+
+                    // 等待后重试
+                    tokio::time::sleep(tokio::time::Duration::from_millis(
+                        500 * (attempt + 1) as u64,
+                    ))
+                    .await;
                 }
+
+                local_file_id
             } else {
-                Some(content_str.clone())
+                return Err(anyhow::anyhow!(
+                    "文件消息缺少必要的网络信息（HTTP端口或IP地址）"
+                ));
             }
         } else {
             None
@@ -261,7 +292,7 @@ impl WebSocketService {
     fn extract_extension(file_id: &str) -> &str {
         file_id.split('.').next_back().unwrap_or("dat")
     }
-    
+
     /// 发送消息到所有客户端
     pub async fn broadcast_message(&self, message: &Message) -> Result<()> {
         let mut clients = self.clients.lock().await;
@@ -277,7 +308,11 @@ impl WebSocketService {
 
             // 将消息转换为 WebSocket 格式
             let shared_key = match self.crypto_service.derive_shared_key(
-                &self.device_service.get_device(target_uuid).await?.public_key
+                &self
+                    .device_service
+                    .get_device(target_uuid)
+                    .await?
+                    .public_key,
             ) {
                 Ok(key) => key,
                 Err(e) => {
@@ -292,7 +327,9 @@ impl WebSocketService {
                 message.file_path.as_deref().unwrap_or("")
             };
 
-            let encrypted_data = self.crypto_service.encrypt(content.as_bytes(), &shared_key)?;
+            let encrypted_data = self
+                .crypto_service
+                .encrypt(content.as_bytes(), &shared_key)?;
 
             let ws_message = WebSocketMessage {
                 r#type: "message".to_string(),
@@ -304,12 +341,18 @@ impl WebSocketService {
                 file_size: message.file_size,
                 sender_ip: None,
                 sender_http_port: None,
-                signature: None,
+                signature: String::new(),
             };
 
             // 生成消息签名
             let message_json = serde_json::to_string(&ws_message)?;
-            let signature = self.crypto_service.sign(message_json.as_bytes());
+            let signature = self
+                .crypto_service
+                .sign(message_json.as_bytes())
+                .unwrap_or_else(|| {
+                    tracing::warn!("签名生成失败，使用空签名");
+                    String::new()
+                });
 
             let signed_message = WebSocketMessage {
                 signature,

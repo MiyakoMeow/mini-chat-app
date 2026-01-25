@@ -6,6 +6,7 @@
   import type { MessageType } from '$lib/models';
   import { chatApi } from '$lib/api/chat';
   import { useChat } from '$lib/hooks/useChat';
+  import { messages } from '$lib/stores/chat';
   import MessageBubble from '$lib/components/chat/MessageBubble.svelte';
   import ChatInput from '$lib/components/chat/ChatInput.svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -20,7 +21,23 @@
     return uuids.join('-');
   }
 
-  function onNewMessage() {}
+  function onNewMessage() {
+    // 重新加载消息以更新未读计数
+    if (conversationUuid) {
+      const uuid = conversationUuid;
+      chatApi
+        .getMessages(uuid)
+        .then((msgs) => {
+          messages.update((currentMessages) => {
+            currentMessages.set(uuid, msgs);
+            return currentMessages;
+          });
+        })
+        .catch((error) => {
+          console.error('重新加载消息失败:', error);
+        });
+    }
+  }
 
   const chat = useChat({
     conversationUuid: () => conversationUuid,

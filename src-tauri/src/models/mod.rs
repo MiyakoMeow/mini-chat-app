@@ -8,6 +8,7 @@ pub struct User {
     pub nickname: String,
     pub public_key: String,
     pub private_key: String,
+    pub encryption_salt: Option<String>,
     pub created_at: DateTime<Utc>,
     pub last_active: DateTime<Utc>,
 }
@@ -109,7 +110,7 @@ pub struct WebSocketMessage {
     pub file_size: Option<i64>,
     pub sender_http_port: Option<u16>,
     pub sender_ip: Option<String>,
-    pub signature: Option<String>,
+    pub signature: String,
 }
 
 /// 新消息事件

@@ -1,11 +1,11 @@
+use crate::database::Database;
+use crate::models::{Conversation, Message, WebSocketMessage};
+use crate::network::WebSocketClient;
+use crate::services::DeviceService;
+use crate::utils::crypto::get_local_ip;
 use anyhow::Result;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use crate::database::Database;
-use crate::models::{Message, Conversation, WebSocketMessage};
-use crate::services::DeviceService;
-use crate::network::WebSocketClient;
-use crate::utils::crypto::get_local_ip;
 
 /// 聊天服务
 pub struct ChatService {
@@ -27,46 +27,46 @@ impl ChatService {
             websocket_client,
         })
     }
-    
+
     /// 保存消息
     pub async fn save_message(&self, message: &Message) -> Result<()> {
         let mut db = self.db.lock().await;
         db.save_message(message)?;
         Ok(())
     }
-    
+
     /// 获取对话列表
     pub async fn get_conversations(&self) -> Result<Vec<Conversation>> {
         let db = self.db.lock().await;
         db.get_conversations()
     }
-    
+
     /// 获取对话消息
-    pub async fn get_messages(&self, conversation_uuid: &str, limit: Option<i64>) -> Result<Vec<Message>> {
+    pub async fn get_messages(
+        &self,
+        conversation_uuid: &str,
+        limit: Option<i64>,
+    ) -> Result<Vec<Message>> {
         let db = self.db.lock().await;
         db.get_messages(conversation_uuid, limit)
     }
-    
+
     /// 标记消息为已读
     pub async fn mark_messages_read(&self, conversation_uuid: &str) -> Result<()> {
         let mut db = self.db.lock().await;
         db.mark_messages_read(conversation_uuid)?;
         Ok(())
     }
-    
+
     /// 生成对话UUID
     pub fn get_conversation_uuid(&self, local_uuid: &str, peer_uuid: &str) -> String {
         let mut uuids = [local_uuid.to_string(), peer_uuid.to_string()];
         uuids.sort();
         uuids.join("-")
     }
-    
+
     /// 发送文本消息
-    pub async fn send_text_message(
-        &self,
-        to_uuid: &str,
-        content: &str,
-    ) -> Result<Message> {
+    pub async fn send_text_message(&self, to_uuid: &str, content: &str) -> Result<Message> {
         let local_uuid = self.device_service.get_local_uuid();
         let conversation_uuid = self.get_conversation_uuid(local_uuid, to_uuid);
 
@@ -81,7 +81,7 @@ impl ChatService {
         let encrypted_content = crypto_service.encrypt(content.as_bytes(), &shared_key)?;
 
         // 创建WebSocket消息
-        let ws_message = WebSocketMessage {
+        let mut ws_message = WebSocketMessage {
             r#type: "message".to_string(),
             from: local_uuid.to_string(),
             to: to_uuid.to_string(),
@@ -91,8 +91,14 @@ impl ChatService {
             file_size: None,
             sender_http_port: None,
             sender_ip: None,
-            signature: None,
+            signature: String::new(),
         };
+
+        // 生成消息签名
+        let message_json = serde_json::to_string(&ws_message)?;
+        ws_message.signature = crypto_service
+            .sign(message_json.as_bytes())
+            .ok_or_else(|| anyhow::anyhow!("签名生成失败"))?;
 
         // 发送WebSocket消息
         if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {
@@ -119,7 +125,7 @@ impl ChatService {
 
         Ok(message)
     }
-    
+
     /// 发送文件消息
     pub async fn send_file_message(
         &self,
@@ -153,7 +159,7 @@ impl ChatService {
         let local_ip = get_local_ip()?;
         let http_port = 8766u16;
 
-        let ws_message = WebSocketMessage {
+        let mut ws_message = WebSocketMessage {
             r#type: "message".to_string(),
             from: local_uuid.to_string(),
             to: to_uuid.to_string(),
@@ -163,8 +169,14 @@ impl ChatService {
             file_size: Some(file_size),
             sender_http_port: Some(http_port),
             sender_ip: Some(local_ip),
-            signature: None,
+            signature: String::new(),
         };
+
+        // 生成消息签名
+        let message_json = serde_json::to_string(&ws_message)?;
+        ws_message.signature = crypto_service
+            .sign(message_json.as_bytes())
+            .ok_or_else(|| anyhow::anyhow!("签名生成失败"))?;
 
         // 发送WebSocket消息
         if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {

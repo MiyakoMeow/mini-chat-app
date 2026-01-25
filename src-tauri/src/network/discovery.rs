@@ -1,12 +1,12 @@
+use crate::models::{Device, DiscoveryPacket};
+use crate::services::DeviceService;
+use crate::utils::{create_discovery_packet, validate_discovery_packet};
 use anyhow::Result;
-use tokio::net::UdpSocket;
-use tokio::sync::broadcast;
+use serde_json;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use serde_json;
-use crate::models::{DiscoveryPacket, Device};
-use crate::utils::{create_discovery_packet, validate_discovery_packet};
-use crate::services::DeviceService;
+use tokio::net::UdpSocket;
+use tokio::sync::broadcast;
 
 /// UDP发现服务
 pub struct DiscoveryService {
@@ -35,12 +35,12 @@ impl DiscoveryService {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or_else(|| "255.255.255.255:8765".parse().unwrap());
-        
+
         let socket = UdpSocket::bind("0.0.0.0:0").await?;
         let _addr = socket.local_addr()?;
-        
+
         let (event_sender, event_receiver) = broadcast::channel(100);
-        
+
         let service = Self {
             socket: Arc::new(socket),
             device_service,
@@ -52,16 +52,16 @@ impl DiscoveryService {
             public_key,
             broadcast_addr,
         };
-        
+
         Ok((service, event_receiver))
     }
-    
+
     /// 启动发现服务
     pub async fn start(&self) -> Result<()> {
         let socket = Arc::clone(&self.socket);
         let device_service = Arc::clone(&self.device_service);
         let event_sender = self.event_sender.clone();
-        
+
         // 启动广播线程
         let broadcast_socket = Arc::clone(&socket);
         let broadcast_addr = self.broadcast_addr;
@@ -70,17 +70,20 @@ impl DiscoveryService {
         let port = self.port;
         let http_port = self.http_port;
         let public_key = self.public_key.clone();
-        
+
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(30));
-            
+
             loop {
                 interval.tick().await;
-                
-                match create_discovery_packet(&local_uuid, &nickname, port, http_port, &public_key) {
+
+                match create_discovery_packet(&local_uuid, &nickname, port, http_port, &public_key)
+                {
                     Ok(packet) => {
                         if let Ok(json) = serde_json::to_string(&packet) {
-                            let _ = broadcast_socket.send_to(json.as_bytes(), broadcast_addr).await;
+                            let _ = broadcast_socket
+                                .send_to(json.as_bytes(), broadcast_addr)
+                                .await;
                         }
                     }
                     Err(e) => {
@@ -89,30 +92,31 @@ impl DiscoveryService {
                 }
             }
         });
-        
+
         // 启动接收线程
         let local_uuid_clone = self.local_uuid.clone();
         tokio::spawn(async move {
             let mut buf = [0; 1024];
-            
+
             loop {
                 match socket.recv_from(&mut buf).await {
                     Ok((len, _addr)) => {
                         let data = &buf[..len];
-                        
+
                         if let Ok(packet_str) = std::str::from_utf8(data) {
-                            if let Ok(packet) = serde_json::from_str::<DiscoveryPacket>(packet_str) {
+                            if let Ok(packet) = serde_json::from_str::<DiscoveryPacket>(packet_str)
+                            {
                                 // 跳过自己的包
                                 if packet.uuid == local_uuid_clone {
                                     continue;
                                 }
-                                
+
                                 // 验证包
                                 if !validate_discovery_packet(&packet) {
                                     tracing::warn!("无效的发现包: {:?}", packet);
                                     continue;
                                 }
-                                
+
                                 // 转换为设备对象
                                 let device = Device {
                                     uuid: packet.uuid.clone(),
@@ -124,12 +128,12 @@ impl DiscoveryService {
                                     last_seen: chrono::Utc::now(),
                                     is_online: true,
                                 };
-                                
+
                                 // 保存设备
                                 if let Err(e) = device_service.save_device(&device).await {
                                     tracing::error!("保存设备失败: {}", e);
                                 }
-                                
+
                                 // 发送事件
                                 let _ = event_sender.send(device);
                             }
@@ -141,10 +145,10 @@ impl DiscoveryService {
                 }
             }
         });
-        
+
         Ok(())
     }
-    
+
     /// 手动广播一次
     pub async fn broadcast(&self) -> Result<()> {
         let packet = create_discovery_packet(
@@ -154,10 +158,12 @@ impl DiscoveryService {
             self.http_port,
             &self.public_key,
         )?;
-        
+
         let json = serde_json::to_string(&packet)?;
-        self.socket.send_to(json.as_bytes(), self.broadcast_addr).await?;
-        
+        self.socket
+            .send_to(json.as_bytes(), self.broadcast_addr)
+            .await?;
+
         Ok(())
     }
 }

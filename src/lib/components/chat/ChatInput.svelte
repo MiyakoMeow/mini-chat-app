@@ -6,9 +6,6 @@
   import X from '@lucide/svelte/icons/x';
   import { onDestroy } from 'svelte';
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  type BlobPartArray = any[];
-
   interface Props {
     disabled?: boolean;
     onSend: (content: string) => void;
@@ -24,6 +21,7 @@
   let inputElement: HTMLInputElement;
   let fileInputElement: HTMLInputElement;
   let blobUrl = $state<string | null>(null);
+  let blobUrls: string[] = $state([]);
   let selectedFile = $state<{
     data: Uint8Array;
     name: string;
@@ -34,6 +32,10 @@
 
   // 组件卸载时释放 Blob URL
   onDestroy(() => {
+    blobUrls.forEach((url) => {
+      URL.revokeObjectURL(url);
+    });
+    blobUrls = [];
     if (blobUrl) {
       URL.revokeObjectURL(blobUrl);
       blobUrl = null;
@@ -78,7 +80,13 @@
     if (!file) return;
 
     try {
-      // 释放旧的 Blob URL
+      // 清理旧的 Blob URLs
+      blobUrls.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+      blobUrls = [];
+
+      // 释放旧的 blobUrl
       if (blobUrl) {
         URL.revokeObjectURL(blobUrl);
         blobUrl = null;
@@ -127,6 +135,10 @@
       showPreview = false;
 
       // 释放 Blob URL
+      blobUrls.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+      blobUrls = [];
       if (blobUrl) {
         URL.revokeObjectURL(blobUrl);
         blobUrl = null;
@@ -137,6 +149,10 @@
       showPreview = false;
 
       // 释放 Blob URL
+      blobUrls.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+      blobUrls = [];
       if (blobUrl) {
         URL.revokeObjectURL(blobUrl);
         blobUrl = null;
@@ -149,6 +165,10 @@
     showPreview = false;
 
     // 释放 Blob URL
+    blobUrls.forEach((url) => {
+      URL.revokeObjectURL(url);
+    });
+    blobUrls = [];
     if (blobUrl) {
       URL.revokeObjectURL(blobUrl);
       blobUrl = null;
@@ -167,11 +187,20 @@
         {@const previewUrl = blobUrl =
           blobUrl ||
           URL.createObjectURL(
-             
-            new Blob([selectedFile.data] as BlobPartArray, {
+            new Blob([selectedFile.data.slice()], {
               type: 'image/jpeg',
             })
           )}
+        {#if previewUrl !== blobUrl}
+          {(blobUrl = URL.createObjectURL(
+            new Blob([selectedFile.data.slice()], {
+              type: 'image/jpeg',
+            })
+          ))}
+        {/if}
+        {#if previewUrl !== blobUrl}
+          {blobUrls.push(previewUrl)}
+        {/if}
         <img
           src={previewUrl}
           alt="预览"

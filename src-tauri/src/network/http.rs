@@ -1,9 +1,9 @@
-use anyhow::Result;
-use tokio::net::TcpListener;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use std::sync::Arc;
 use crate::services::FileService;
+use anyhow::Result;
 use mime_guess;
+use std::sync::Arc;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 
 /// HTTP文件传输服务
 #[derive(Clone)]
@@ -16,27 +16,27 @@ impl HttpService {
     pub fn new(file_service: Arc<FileService>) -> Self {
         Self { file_service }
     }
-    
+
     /// 启动HTTP服务
     pub async fn start(&self, port: u16) -> Result<()> {
         let addr = format!("0.0.0.0:{}", port);
         let listener = TcpListener::bind(&addr).await?;
-        
+
         tracing::info!("HTTP文件服务启动在: {}", addr);
-        
+
         while let Ok((stream, addr)) = listener.accept().await {
             let file_service = Arc::clone(&self.file_service);
-            
+
             tokio::spawn(async move {
                 if let Err(e) = Self::handle_connection(stream, file_service).await {
                     tracing::error!("处理HTTP连接失败 {}: {}", addr, e);
                 }
             });
         }
-        
+
         Ok(())
     }
-    
+
     /// 处理HTTP连接
     async fn handle_connection(
         mut stream: tokio::net::TcpStream,
@@ -44,28 +44,28 @@ impl HttpService {
     ) -> Result<()> {
         let mut buffer = [0; 8192];
         let bytes_read = stream.read(&mut buffer).await?;
-        
+
         if bytes_read == 0 {
             return Ok(());
         }
-        
+
         let request = String::from_utf8_lossy(&buffer[..bytes_read]);
         let lines: Vec<&str> = request.lines().collect();
-        
+
         if lines.is_empty() {
             return Ok(());
         }
-        
+
         let request_line = lines[0];
         let parts: Vec<&str> = request_line.split_whitespace().collect();
-        
+
         if parts.len() < 3 {
             return Ok(());
         }
-        
+
         let method = parts[0];
         let path = parts[1];
-        
+
         match method {
             "GET" => {
                 Self::handle_get_request(&mut stream, path, file_service).await?;
@@ -79,10 +79,10 @@ impl HttpService {
                 Self::send_error(&mut stream, 404, "Not Found").await?;
             }
         }
-        
+
         Ok(())
     }
-    
+
     /// 处理GET请求
     async fn handle_get_request(
         stream: &mut tokio::net::TcpStream,
@@ -119,7 +119,7 @@ impl HttpService {
 
         Ok(())
     }
-    
+
     /// 处理上传请求
     async fn handle_upload_request(
         stream: &mut tokio::net::TcpStream,
@@ -250,19 +250,18 @@ impl HttpService {
                     break;
                 }
                 data.extend_from_slice(line.as_bytes());
-                data.push(b'\r');
-                data.push(b'\n');
+                data.extend_from_slice(b"\r\n");
             } else if line.is_empty() {
                 data_started = true;
             }
         }
 
         // 移除末尾的 \r\n
-        while data.ends_with(&[b'\r', b'\n']) {
+        while data.ends_with(b"\r\n") {
+            data.truncate(data.len() - 2);
+        }
+        while data.ends_with(b"\r") {
             data.pop();
-            if data.ends_with(&[b'\r']) {
-                data.pop();
-            }
         }
 
         data
@@ -270,17 +269,15 @@ impl HttpService {
 
     /// 从文件名提取扩展名
     fn extract_extension_from_filename(filename: &str) -> String {
-        filename
-            .split('.')
-            .last()
-            .unwrap_or("bin")
-            .to_string()
+        filename.rsplit('.').next().unwrap_or("bin").to_string()
     }
-    
+
     /// 提取boundary
     fn extract_boundary(request: &str) -> Option<String> {
         for line in request.lines() {
-            if line.to_lowercase().starts_with("content-type:") && line.contains("multipart/form-data") {
+            if line.to_lowercase().starts_with("content-type:")
+                && line.contains("multipart/form-data")
+            {
                 let parts: Vec<&str> = line.split("boundary=").collect();
                 if parts.len() == 2 {
                     return Some(parts[1].trim().to_string());
@@ -289,7 +286,7 @@ impl HttpService {
         }
         None
     }
-    
+
     /// 发送错误响应
     async fn send_error(
         stream: &mut tokio::net::TcpStream,
@@ -298,11 +295,9 @@ impl HttpService {
     ) -> Result<()> {
         let response = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n{}",
-            status,
-            message,
-            message
+            status, message, message
         );
-        
+
         stream.write_all(response.as_bytes()).await?;
         Ok(())
     }

@@ -18,13 +18,13 @@ export const chatApi = {
 
   async sendFileMessage(
     toUuid: string,
-    filePath: string,
+    fileId: string,
     fileSize: number,
     messageType: 'image' | 'video' | 'file'
   ): Promise<Message> {
     return invoke('send_file_message', {
       toUuid,
-      filePath,
+      fileId,
       fileSize,
       messageType,
     });

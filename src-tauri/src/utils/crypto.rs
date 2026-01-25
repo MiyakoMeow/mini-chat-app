@@ -177,19 +177,18 @@ pub fn get_local_ip() -> Result<String> {
     }
 }
 
-/// 从UUID派生加密密钥
-pub fn derive_key_from_uuid(uuid: &str) -> [u8; 32] {
-    let salt = format!("mini-chat-salt-{}", uuid);
+/// 从UUID和随机salt派生加密密钥
+pub fn derive_key_from_uuid(uuid: &str, salt: &[u8]) -> [u8; 32] {
     let mut key = [0u8; 32];
 
-    let _ = pbkdf2::<Hmac<Sha256>>(uuid.as_bytes(), salt.as_bytes(), 100_000, &mut key);
+    let _ = pbkdf2::<Hmac<Sha256>>(uuid.as_bytes(), salt, 100_000, &mut key);
 
     key
 }
 
 /// 加密私钥
-pub fn encrypt_private_key(private_key: &str, uuid: &str) -> Result<String> {
-    let key = derive_key_from_uuid(uuid);
+pub fn encrypt_private_key(private_key: &str, uuid: &str, salt: &[u8]) -> Result<String> {
+    let key = derive_key_from_uuid(uuid, salt);
     let cipher_key = chacha20poly1305::Key::from_slice(&key);
     let cipher = XChaCha20Poly1305::new(cipher_key);
     let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -205,8 +204,8 @@ pub fn encrypt_private_key(private_key: &str, uuid: &str) -> Result<String> {
 }
 
 /// 解密私钥
-pub fn decrypt_private_key(encrypted_key: &str, uuid: &str) -> Result<String> {
-    let key = derive_key_from_uuid(uuid);
+pub fn decrypt_private_key(encrypted_key: &str, uuid: &str, salt: &[u8]) -> Result<String> {
+    let key = derive_key_from_uuid(uuid, salt);
     let combined = STANDARD.decode(encrypted_key)?;
 
     if combined.len() < 24 {
@@ -240,7 +239,7 @@ impl SigningService {
             .map_err(|_| anyhow::anyhow!("私钥长度错误"))?;
 
         // 使用X25519私钥的哈希作为Ed25519的种子
-        let seed: [u8; 32] = Sha256::digest(&private_array).into();
+        let seed: [u8; 32] = Sha256::digest(private_array).into();
         let signing_key = SigningKey::from(seed);
 
         Ok(Self { signing_key })
@@ -266,7 +265,7 @@ pub fn verify_signature(public_key_hex: &str, data: &[u8], signature_base64: &st
         .map_err(|_| anyhow::anyhow!("公钥长度错误"))?;
 
     // 使用X25519公钥的哈希作为Ed25519的公钥
-    let seed: [u8; 32] = Sha256::digest(&public_array).into();
+    let seed: [u8; 32] = Sha256::digest(public_array).into();
     let verifying_key =
         VerifyingKey::from_bytes(&seed).map_err(|e| anyhow::anyhow!("无效的公钥: {}", e))?;
 

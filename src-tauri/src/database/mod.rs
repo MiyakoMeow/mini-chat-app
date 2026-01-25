@@ -45,26 +45,35 @@ impl Database {
     /// 创建或获取用户
     pub fn get_or_create_user(&mut self, uuid: &str, nickname: &str) -> Result<User> {
         let mut stmt = self.conn.prepare(
-            "SELECT uuid, nickname, public_key, private_key, created_at, last_active
+            "SELECT uuid, nickname, public_key, private_key, encryption_salt, created_at, last_active
              FROM users WHERE uuid = ?",
         )?;
 
         let user_opt = stmt
             .query_row([uuid], |row| {
                 let encrypted_private_key: String = row.get(3)?;
-                let private_key =
-                    crate::utils::crypto::decrypt_private_key(&encrypted_private_key, uuid)
-                        .unwrap_or_else(|_| {
-                            tracing::warn!("私钥解密失败，使用原始密钥（向后兼容）");
-                            encrypted_private_key.clone()
-                        });
+                let encryption_salt_hex: Option<String> = row.get(4)?;
+
+                let private_key = if let Some(ref salt_hex) = encryption_salt_hex {
+                    let salt_bytes = hex::decode(salt_hex)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+                    crate::utils::crypto::decrypt_private_key(
+                        &encrypted_private_key,
+                        uuid,
+                        &salt_bytes,
+                    )
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?
+                } else {
+                    encrypted_private_key
+                };
                 Ok(User {
                     uuid: row.get(0)?,
                     nickname: row.get(1)?,
                     public_key: row.get(2)?,
                     private_key,
-                    created_at: DateTime::from_timestamp(row.get(4)?, 0).unwrap_or_else(Utc::now),
-                    last_active: DateTime::from_timestamp(row.get(5)?, 0).unwrap_or_else(Utc::now),
+                    encryption_salt: encryption_salt_hex,
+                    created_at: DateTime::from_timestamp(row.get(5)?, 0).unwrap_or_else(Utc::now),
+                    last_active: DateTime::from_timestamp(row.get(6)?, 0).unwrap_or_else(Utc::now),
                 })
             })
             .optional()?;
@@ -75,16 +84,20 @@ impl Database {
             // 生成密钥对
             let (private_key, public_key) = crate::utils::crypto::generate_keypair();
 
+            // 生成随机 salt
+            let salt: [u8; 32] = rand::random();
+            let salt_hex = hex::encode(salt);
+
             // 加密私钥后再存储
             let encrypted_private_key =
-                crate::utils::crypto::encrypt_private_key(&private_key, uuid)?;
+                crate::utils::crypto::encrypt_private_key(&private_key, uuid, &salt)?;
 
             let now = Utc::now().timestamp();
 
             self.conn.execute(
-                "INSERT INTO users (uuid, nickname, public_key, private_key, created_at, last_active)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                rusqlite::params![&uuid, &nickname, &public_key, &encrypted_private_key, now, now]
+                "INSERT INTO users (uuid, nickname, public_key, private_key, encryption_salt, created_at, last_active)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                rusqlite::params![&uuid, &nickname, &public_key, &encrypted_private_key, &salt_hex, now, now]
             )?;
 
             Ok(User {
@@ -92,6 +105,7 @@ impl Database {
                 nickname: nickname.to_string(),
                 public_key: public_key.clone(),
                 private_key,
+                encryption_salt: Some(salt_hex),
                 created_at: Utc::now(),
                 last_active: Utc::now(),
             })
@@ -149,6 +163,31 @@ impl Database {
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
         Ok(devices)
+    }
+
+    /// 根据UUID获取设备
+    pub fn get_device(&self, uuid: &str) -> Result<Option<Device>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT uuid, nickname, ip_address, port, http_port, public_key, last_seen, is_online
+             FROM devices WHERE uuid = ?",
+        )?;
+
+        let device = stmt
+            .query_row([uuid], |row| {
+                Ok(Device {
+                    uuid: row.get(0)?,
+                    nickname: row.get(1)?,
+                    ip_address: row.get(2)?,
+                    port: row.get(3)?,
+                    http_port: row.get(4)?,
+                    public_key: row.get(5)?,
+                    last_seen: DateTime::from_timestamp(row.get(6)?, 0).unwrap_or_else(Utc::now),
+                    is_online: row.get::<_, i32>(7)? == 1,
+                })
+            })
+            .optional()?;
+
+        Ok(device)
     }
 
     /// 保存消息

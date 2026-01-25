@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
     nickname TEXT NOT NULL,
     public_key TEXT NOT NULL,
     private_key TEXT NOT NULL,  -- 存储私钥（安全加密）
+    encryption_salt TEXT,  -- 密钥派生使用的随机盐
     created_at INTEGER NOT NULL,
     last_active INTEGER NOT NULL
 );
