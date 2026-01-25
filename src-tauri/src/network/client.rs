@@ -3,13 +3,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMessage};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::SinkExt;
 use crate::models::{Device, WebSocketMessage};
 use crate::utils::crypto::CryptoService;
 
+/// WebSocket连接包装
+type WebSocketStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
 /// WebSocket客户端服务
 pub struct WebSocketClient {
-    connections: Arc<Mutex<HashMap<String, tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>>>>,
+    connections: Arc<Mutex<HashMap<String, WebSocketStream>>>,
     crypto_service: Arc<CryptoService>,
 }
 
@@ -31,11 +34,13 @@ impl WebSocketClient {
         let device_key = format!("{}:{}", to_device.ip_address, to_device.port);
         let ws_url = format!("ws://{}:{}", to_device.ip_address, to_device.port);
 
-        let mut connections = self.connections.lock().await;
+        // 检查是否需要连接
+        let needs_connection = {
+            let connections = self.connections.lock().await;
+            !connections.contains_key(&device_key)
+        };
 
-        if !connections.contains_key(&device_key) {
-            drop(connections);
-
+        if needs_connection {
             let (ws_stream, _) = connect_async(&ws_url).await
                 .map_err(|e| anyhow::anyhow!("WebSocket连接失败 {}: {}", ws_url, e))?;
 
@@ -43,9 +48,11 @@ impl WebSocketClient {
             connections.insert(device_key.clone(), ws_stream);
         }
 
+        // 获取连接并发送消息
+        let mut connections = self.connections.lock().await;
         if let Some(ws_stream) = connections.get_mut(&device_key) {
             let json = serde_json::to_string(ws_message)?;
-            ws_stream.send(WsMessage::Text(json)).await
+            ws_stream.send(WsMessage::Text(json.into())).await
                 .map_err(|e| anyhow::anyhow!("发送消息失败: {}", e))?;
         }
 

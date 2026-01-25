@@ -100,13 +100,13 @@ impl Database {
         self.conn.execute(
             "INSERT OR REPLACE INTO devices 
              (uuid, nickname, ip_address, port, http_port, public_key, last_seen, is_online)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            rusqlite::params![
                 &device.uuid,
                 &device.nickname,
                 &device.ip_address,
-                &device.port.to_string(),
-                &device.http_port.to_string(),
+                &device.port,
+                &device.http_port,
                 &device.public_key,
                 &timestamp.to_string(),
                 &is_online,

@@ -41,14 +41,14 @@ impl AppState {
 
         let device_service = Arc::new(DeviceService::new(local_uuid.clone())?);
         let crypto_service = Arc::new(CryptoService::new());
-        let chat_service = Arc::new(ChatService::new(db.clone(), device_service.clone())?);
-        let file_service = Arc::new(FileService::new()?);
         let websocket_client = Arc::new(Mutex::new(Some(WebSocketClient::new(crypto_service.clone()))));
 
-        // 设置ChatService的WebSocket客户端
-        Arc::get_mut(&mut chat_service)
-            .expect("ChatService唯一引用")
-            .set_websocket_client(websocket_client.clone());
+        let chat_service = Arc::new(ChatService::new(
+            db.clone(),
+            device_service.clone(),
+            websocket_client.clone(),
+        )?);
+        let file_service = Arc::new(FileService::new()?);
 
         Ok(Self {
             db,
@@ -99,6 +99,7 @@ impl AppState {
             self.device_service.clone(),
             self.chat_service.clone(),
             crypto_service.clone(),
+            self.file_service.clone(),
         );
         let ws_service = websocket_service.clone();
         tokio::spawn(async move {

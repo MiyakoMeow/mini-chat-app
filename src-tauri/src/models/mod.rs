@@ -106,6 +106,9 @@ pub struct WebSocketMessage {
     pub message_type: String,
     pub encrypted_data: String,
     pub timestamp: i64,
+    pub file_size: Option<i64>,
+    pub sender_http_port: Option<u16>,
+    pub sender_ip: Option<String>,
 }
 
 /// 新消息事件

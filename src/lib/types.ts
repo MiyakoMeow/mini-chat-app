@@ -50,9 +50,12 @@ export type WebSocketMessage = {
   type: 'message';
   from: string;
   to: string;
-  message_type: 'text' | 'image' | 'video';
+  message_type: 'text' | 'image' | 'video' | 'file';
   encrypted_data: string;
   timestamp: number;
+  file_size?: number;
+  sender_http_port?: number;
+  sender_ip?: string;
 };
 
 export type NewMessageEvent = {

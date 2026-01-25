@@ -15,17 +15,16 @@ pub struct ChatService {
 
 impl ChatService {
     /// 创建聊天服务
-    pub fn new(db: Arc<Mutex<Database>>, device_service: Arc<DeviceService>) -> Result<Self> {
+    pub fn new(
+        db: Arc<Mutex<Database>>,
+        device_service: Arc<DeviceService>,
+        websocket_client: Arc<Mutex<Option<WebSocketClient>>>,
+    ) -> Result<Self> {
         Ok(Self {
             db,
             device_service,
-            websocket_client: Arc::new(Mutex::new(None)),
+            websocket_client,
         })
-    }
-
-    /// 设置WebSocket客户端
-    pub fn set_websocket_client(&mut self, client: Arc<Mutex<Option<WebSocketClient>>>) {
-        self.websocket_client = client;
     }
     
     /// 保存消息
@@ -88,6 +87,9 @@ impl ChatService {
             message_type: "text".to_string(),
             encrypted_data: encrypted_content.clone(),
             timestamp: chrono::Utc::now().timestamp(),
+            file_size: None,
+            sender_http_port: None,
+            sender_ip: None,
         };
 
         // 发送WebSocket消息
@@ -139,10 +141,15 @@ impl ChatService {
 
         // 创建WebSocket消息
         let message_type_str = match message_type {
+            crate::models::MessageType::Text => "text",
             crate::models::MessageType::Image => "image",
             crate::models::MessageType::Video => "video",
             crate::models::MessageType::File => "file",
         };
+
+        // 获取本机IP和HTTP端口
+        let local_ip = get_local_ip()?;
+        let http_port = 8766u16;
 
         let ws_message = WebSocketMessage {
             r#type: "message".to_string(),
@@ -151,6 +158,9 @@ impl ChatService {
             message_type: message_type_str.to_string(),
             encrypted_data: encrypted_content.clone(),
             timestamp: chrono::Utc::now().timestamp(),
+            file_size: Some(file_size),
+            sender_http_port: Some(http_port),
+            sender_ip: Some(local_ip),
         };
 
         // 发送WebSocket消息
@@ -178,4 +188,13 @@ impl ChatService {
 
         Ok(message)
     }
+}
+
+/// 获取本机IP地址
+fn get_local_ip() -> Result<String> {
+    use std::net::UdpSocket;
+    let socket = UdpSocket::bind("0.0.0.0:0")?;
+    socket.connect("8.8.8.8:80")?;
+    let local_ip = socket.local_addr()?.ip().to_string();
+    Ok(local_ip)
 }
