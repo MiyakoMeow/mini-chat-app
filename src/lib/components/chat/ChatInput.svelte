@@ -4,6 +4,10 @@
   import Image from '@lucide/svelte/icons/image';
   import FileText from '@lucide/svelte/icons/file-text';
   import X from '@lucide/svelte/icons/x';
+  import { onDestroy } from 'svelte';
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type BlobPartArray = any[];
 
   interface Props {
     disabled?: boolean;
@@ -19,13 +23,22 @@
   let input = $state('');
   let inputElement: HTMLInputElement;
   let fileInputElement: HTMLInputElement;
-  let selectedFile: {
+  let blobUrl = $state<string | null>(null);
+  let selectedFile = $state<{
     data: Uint8Array;
     name: string;
     extension: string;
     type: 'image' | 'video' | 'file';
-  } | null = $state(null);
+  } | null>(null);
   let showPreview = $state(false);
+
+  // 组件卸载时释放 Blob URL
+  onDestroy(() => {
+    if (blobUrl) {
+      URL.revokeObjectURL(blobUrl);
+      blobUrl = null;
+    }
+  });
 
   function handleSubmit() {
     const content = input.trim();
@@ -65,6 +78,12 @@
     if (!file) return;
 
     try {
+      // 释放旧的 Blob URL
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+        blobUrl = null;
+      }
+
       const data = await file.arrayBuffer();
       const extension = file.name.split('.').pop() || '';
       const extensionLower = extension.toLowerCase();
@@ -106,16 +125,34 @@
 
       selectedFile = null;
       showPreview = false;
+
+      // 释放 Blob URL
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+        blobUrl = null;
+      }
     } catch (error) {
       console.error('发送文件失败:', error);
       selectedFile = null;
       showPreview = false;
+
+      // 释放 Blob URL
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+        blobUrl = null;
+      }
     }
   }
 
   function handleCancelFile() {
     selectedFile = null;
     showPreview = false;
+
+    // 释放 Blob URL
+    if (blobUrl) {
+      URL.revokeObjectURL(blobUrl);
+      blobUrl = null;
+    }
   }
 </script>
 
@@ -127,12 +164,16 @@
       class="mb-3 flex items-center gap-3 rounded-lg bg-[var(--bg-tertiary)] p-3"
     >
       {#if selectedFile.type === 'image'}
-        <img
-          src={URL.createObjectURL(
-            new Blob([new Uint8Array(selectedFile.data)], {
+        {@const previewUrl = blobUrl =
+          blobUrl ||
+          URL.createObjectURL(
+             
+            new Blob([selectedFile.data] as BlobPartArray, {
               type: 'image/jpeg',
             })
           )}
+        <img
+          src={previewUrl}
           alt="预览"
           class="h-16 w-16 rounded object-cover"
         />

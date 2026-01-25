@@ -26,7 +26,7 @@ pub struct Device {
 }
 
 /// 消息类型
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum MessageType {
     Text,
     Image,
@@ -109,6 +109,7 @@ pub struct WebSocketMessage {
     pub file_size: Option<i64>,
     pub sender_http_port: Option<u16>,
     pub sender_ip: Option<String>,
+    pub signature: Option<String>,
 }
 
 /// 新消息事件

@@ -90,6 +90,7 @@ impl ChatService {
             file_size: None,
             sender_http_port: None,
             sender_ip: None,
+            signature: None,
         };
 
         // 发送WebSocket消息
@@ -161,6 +162,7 @@ impl ChatService {
             file_size: Some(file_size),
             sender_http_port: Some(http_port),
             sender_ip: Some(local_ip),
+            signature: None,
         };
 
         // 发送WebSocket消息

@@ -45,21 +45,26 @@ impl Database {
     /// 创建或获取用户
     pub fn get_or_create_user(&mut self, uuid: &str, nickname: &str) -> Result<User> {
         let mut stmt = self.conn.prepare(
-            "SELECT uuid, nickname, public_key, private_key, created_at, last_active 
+            "SELECT uuid, nickname, public_key, private_key, created_at, last_active
              FROM users WHERE uuid = ?",
         )?;
 
         let user_opt = stmt
             .query_row([uuid], |row| {
+                let encrypted_private_key: String = row.get(3)?;
+                let private_key =
+                    crate::utils::crypto::decrypt_private_key(&encrypted_private_key, uuid)
+                        .unwrap_or_else(|_| {
+                            tracing::warn!("私钥解密失败，使用原始密钥（向后兼容）");
+                            encrypted_private_key.clone()
+                        });
                 Ok(User {
                     uuid: row.get(0)?,
                     nickname: row.get(1)?,
                     public_key: row.get(2)?,
-                    private_key: row.get(3)?,
-                    created_at: DateTime::from_timestamp(row.get(4)?, 0)
-                        .unwrap_or_else(Utc::now),
-                    last_active: DateTime::from_timestamp(row.get(5)?, 0)
-                        .unwrap_or_else(Utc::now),
+                    private_key,
+                    created_at: DateTime::from_timestamp(row.get(4)?, 0).unwrap_or_else(Utc::now),
+                    last_active: DateTime::from_timestamp(row.get(5)?, 0).unwrap_or_else(Utc::now),
                 })
             })
             .optional()?;
@@ -69,19 +74,24 @@ impl Database {
         } else {
             // 生成密钥对
             let (private_key, public_key) = crate::utils::crypto::generate_keypair();
+
+            // 加密私钥后再存储
+            let encrypted_private_key =
+                crate::utils::crypto::encrypt_private_key(&private_key, uuid)?;
+
             let now = Utc::now().timestamp();
 
             self.conn.execute(
                 "INSERT INTO users (uuid, nickname, public_key, private_key, created_at, last_active)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                rusqlite::params![&uuid, &nickname, &public_key, &private_key, now, now]
+                rusqlite::params![&uuid, &nickname, &public_key, &encrypted_private_key, now, now]
             )?;
 
             Ok(User {
                 uuid: uuid.to_string(),
                 nickname: nickname.to_string(),
                 public_key: public_key.clone(),
-                private_key: private_key.clone(),
+                private_key,
                 created_at: Utc::now(),
                 last_active: Utc::now(),
             })
@@ -132,8 +142,7 @@ impl Database {
                     port: row.get(3)?,
                     http_port: row.get(4)?,
                     public_key: row.get(5)?,
-                    last_seen: DateTime::from_timestamp(row.get(6)?, 0)
-                        .unwrap_or_else(Utc::now),
+                    last_seen: DateTime::from_timestamp(row.get(6)?, 0).unwrap_or_else(Utc::now),
                     is_online: row.get::<_, i32>(7)? == 1,
                 })
             })?
@@ -314,8 +323,7 @@ impl Database {
                     file_path: row.get(6)?,
                     file_size: row.get(7)?,
                     encrypted_content: row.get(8)?,
-                    timestamp: DateTime::from_timestamp(row.get(9)?, 0)
-                        .unwrap_or_else(Utc::now),
+                    timestamp: DateTime::from_timestamp(row.get(9)?, 0).unwrap_or_else(Utc::now),
                     is_read: row.get::<_, i32>(10)? == 1,
                 })
             })?

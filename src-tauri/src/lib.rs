@@ -73,8 +73,8 @@ impl AppState {
         let nickname = local_uuid.nickname.clone();
         let port = 8765u16;
         let http_port = 8766u16;
-        
-        let crypto_service = Arc::new(CryptoService::new());
+
+        let crypto_service = Arc::new(CryptoService::from_private_key_hex(&local_uuid.private_key)?);
         let public_key = crypto_service.get_public_key();
         
         // 启动UDP发现服务

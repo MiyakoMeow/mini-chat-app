@@ -124,17 +124,157 @@ impl HttpService {
     async fn handle_upload_request(
         stream: &mut tokio::net::TcpStream,
         request: &str,
-        _file_service: Arc<FileService>,
+        file_service: Arc<FileService>,
     ) -> Result<()> {
-        // 简化的multipart解析
-        // 在实际实现中需要更完整的multipart解析
-        let _boundary = Self::extract_boundary(request);
-        
-        // 暂时返回成功响应
-        let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"file_id\":\"temp\"}";
-        stream.write_all(response.as_bytes()).await?;
-        
+        const MAX_FILE_SIZE: usize = 100 * 1024 * 1024; // 100MB
+
+        // 提取boundary和Content-Length
+        let boundary = Self::extract_boundary(request);
+        let content_length = Self::extract_content_length(request);
+
+        // 检查文件大小
+        if let Some(len) = content_length {
+            if len > MAX_FILE_SIZE {
+                let response = "HTTP/1.1 413 Payload Too Large\r\nContent-Type: application/json\r\n\r\n{\"error\":\"File too large\"}";
+                stream.write_all(response.as_bytes()).await?;
+                return Ok(());
+            }
+        }
+
+        if let Some(boundary) = boundary {
+            // 读取完整的请求体
+            let mut buffer = Vec::new();
+            if let Some(len) = content_length {
+                buffer.resize(len.saturating_sub(request.len()), 0);
+                let _ = stream.read_exact(&mut buffer).await;
+            }
+
+            // 将请求体与头部合并
+            let full_request = format!("{}\n{}", request, String::from_utf8_lossy(&buffer));
+
+            // 解析 multipart/form-data
+            match Self::parse_multipart(&full_request, &boundary, file_service).await {
+                Ok(file_id) => {
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{{\"file_id\":\"{}\"}}",
+                        file_id
+                    );
+                    stream.write_all(response.as_bytes()).await?;
+                }
+                Err(e) => {
+                    tracing::error!("文件上传失败: {}", e);
+                    let response = "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\n\r\n{\"error\":\"Upload failed\"}";
+                    stream.write_all(response.as_bytes()).await?;
+                }
+            }
+        } else {
+            let response = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\n\r\n{\"error\":\"Invalid multipart request\"}";
+            stream.write_all(response.as_bytes()).await?;
+        }
+
         Ok(())
+    }
+
+    /// 提取Content-Length
+    fn extract_content_length(request: &str) -> Option<usize> {
+        for line in request.lines() {
+            if line.to_lowercase().starts_with("content-length:") {
+                let parts: Vec<&str> = line.split(':').collect();
+                if parts.len() == 2 {
+                    return parts[1].trim().parse().ok();
+                }
+            }
+        }
+        None
+    }
+
+    /// 解析multipart/form-data并保存文件
+    async fn parse_multipart(
+        request: &str,
+        boundary: &str,
+        file_service: Arc<FileService>,
+    ) -> Result<String> {
+        // 查找文件数据部分
+        let boundary_marker = format!("--{}", boundary);
+        let parts: Vec<&str> = request.split(&boundary_marker).collect();
+
+        for part in parts {
+            if part.contains("Content-Disposition") && part.contains("filename=") {
+                // 提取文件名
+                let filename = Self::extract_filename(part);
+                if filename.is_none() {
+                    continue;
+                }
+
+                // 提取文件数据
+                let file_data = Self::extract_file_data(part);
+                if file_data.is_empty() {
+                    continue;
+                }
+
+                // 提取文件扩展名
+                let extension = Self::extract_extension_from_filename(filename.as_ref().unwrap());
+
+                // 保存文件
+                let file_id = file_service.save_file(file_data, &extension).await?;
+                return Ok(file_id);
+            }
+        }
+
+        Err(anyhow::anyhow!("未找到有效的文件数据"))
+    }
+
+    /// 提取文件名
+    fn extract_filename(part: &str) -> Option<String> {
+        for line in part.lines() {
+            if line.contains("filename=") {
+                let parts: Vec<&str> = line.split("filename=").collect();
+                if parts.len() >= 2 {
+                    let filename = parts[1].trim().trim_matches('"');
+                    return Some(filename.to_string());
+                }
+            }
+        }
+        None
+    }
+
+    /// 提取文件数据
+    fn extract_file_data(part: &str) -> Vec<u8> {
+        let lines: Vec<&str> = part.lines().collect();
+        let mut data_started = false;
+        let mut data = Vec::new();
+
+        for line in lines.iter().skip(1) {
+            if data_started {
+                if line.is_empty() || line.starts_with("--") {
+                    break;
+                }
+                data.extend_from_slice(line.as_bytes());
+                data.push(b'\r');
+                data.push(b'\n');
+            } else if line.is_empty() {
+                data_started = true;
+            }
+        }
+
+        // 移除末尾的 \r\n
+        while data.ends_with(&[b'\r', b'\n']) {
+            data.pop();
+            if data.ends_with(&[b'\r']) {
+                data.pop();
+            }
+        }
+
+        data
+    }
+
+    /// 从文件名提取扩展名
+    fn extract_extension_from_filename(filename: &str) -> String {
+        filename
+            .split('.')
+            .last()
+            .unwrap_or("bin")
+            .to_string()
     }
     
     /// 提取boundary

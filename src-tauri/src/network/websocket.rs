@@ -171,6 +171,19 @@ impl WebSocketService {
         // 获取发送者设备
         let device = device_service.get_device(&ws_msg.from).await?;
 
+        // 验证签名
+        if let Some(ref signature) = ws_msg.signature {
+            let message_data = serde_json::to_vec(&ws_msg)?;
+
+            if !crypto_service.verify_signature(&device.public_key, &message_data, signature)? {
+                tracing::warn!("消息签名验证失败，可能存在篡改");
+                // 返回错误拒绝接收该消息
+                return Err(anyhow::anyhow!("消息签名验证失败"));
+            }
+        } else {
+            tracing::warn!("收到的消息缺少签名");
+        }
+
         // 解密消息
         let shared_key = crypto_service.derive_shared_key(&device.public_key)?;
         let decrypted_data = crypto_service.decrypt(&ws_msg.encrypted_data, &shared_key)?;
@@ -178,8 +191,11 @@ impl WebSocketService {
         // 解析消息内容
         let content_str = String::from_utf8(decrypted_data)?;
 
+        // 判断是否为文件消息
+        let message_type = crate::models::MessageType::from(ws_msg.message_type.as_str());
+
         // 如果是文件消息，从发送方的HTTP服务下载文件
-        let file_path = if ws_msg.message_type != "text" {
+        let file_path = if message_type != crate::models::MessageType::Text {
             if let (Some(http_port), Some(sender_ip)) = (ws_msg.sender_http_port, ws_msg.sender_ip.as_ref()) {
                 // 从发送方的HTTP服务下载文件
                 let url = format!("http://{}:{}/file/{}", sender_ip, http_port, content_str);
@@ -194,7 +210,7 @@ impl WebSocketService {
                                     Ok(local_file_id) => Some(local_file_id),
                                     Err(e) => {
                                         tracing::error!("保存文件失败: {}", e);
-                                        Some(content_str.clone())  // 降级处理
+                                        Some(content_str.clone())
                                     }
                                 }
                             }
@@ -221,8 +237,8 @@ impl WebSocketService {
             conversation_uuid: chat_service.get_conversation_uuid(&ws_msg.from, &ws_msg.to),
             from_uuid: ws_msg.from.clone(),
             to_uuid: ws_msg.to.clone(),
-            message_type: crate::models::MessageType::from(ws_msg.message_type.as_str()),
-            content: if ws_msg.message_type == "text" {
+            message_type: message_type.clone(),
+            content: if message_type == crate::models::MessageType::Text {
                 Some(content_str.clone())
             } else {
                 None
@@ -247,14 +263,67 @@ impl WebSocketService {
     }
     
     /// 发送消息到所有客户端
-    pub async fn broadcast_message(&self, _message: &Message) -> Result<()> {
-        let clients = self.clients.lock().await;
+    pub async fn broadcast_message(&self, message: &Message) -> Result<()> {
+        let mut clients = self.clients.lock().await;
 
-        for (_key, _client) in clients.iter() {
-            // 这里需要实现消息转发逻辑
-            // 暂时跳过实现
+        for (client_uuid, client) in clients.iter_mut() {
+            // 获取目标设备的公钥
+            let target_uuid = if message.to_uuid == self.device_service.get_local_uuid() {
+                // 如果是发给本机的消息，则发送给所有客户端
+                continue;
+            } else {
+                &message.to_uuid
+            };
+
+            // 将消息转换为 WebSocket 格式
+            let shared_key = match self.crypto_service.derive_shared_key(
+                &self.device_service.get_device(target_uuid).await?.public_key
+            ) {
+                Ok(key) => key,
+                Err(e) => {
+                    tracing::error!("派生共享密钥失败: {}", e);
+                    continue;
+                }
+            };
+
+            let content = if message.message_type == crate::models::MessageType::Text {
+                message.content.as_deref().unwrap_or("")
+            } else {
+                message.file_path.as_deref().unwrap_or("")
+            };
+
+            let encrypted_data = self.crypto_service.encrypt(content.as_bytes(), &shared_key)?;
+
+            let ws_message = WebSocketMessage {
+                r#type: "message".to_string(),
+                from: message.from_uuid.clone(),
+                to: message.to_uuid.clone(),
+                message_type: message.message_type.clone().into(),
+                encrypted_data,
+                timestamp: message.timestamp.timestamp(),
+                file_size: message.file_size,
+                sender_ip: None,
+                sender_http_port: None,
+                signature: None,
+            };
+
+            // 生成消息签名
+            let message_json = serde_json::to_string(&ws_message)?;
+            let signature = self.crypto_service.sign(message_json.as_bytes());
+
+            let signed_message = WebSocketMessage {
+                signature,
+                ..ws_message
+            };
+
+            let message_json = serde_json::to_string(&signed_message)?;
+
+            use futures_util::SinkExt;
+            if let Err(e) = client.send(WsMessage::Text(message_json.into())).await {
+                tracing::error!("发送消息到客户端 {} 失败: {}", client_uuid, e);
+            }
         }
-        
+
         Ok(())
     }
 }
