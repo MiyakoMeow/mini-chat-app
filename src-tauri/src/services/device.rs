@@ -1,6 +1,7 @@
 use anyhow::Result;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use chrono::Utc;
 use crate::database::Database;
 use crate::models::Device;
 use crate::utils::crypto::CryptoService;
@@ -14,11 +15,11 @@ pub struct DeviceService {
 
 impl DeviceService {
     /// 创建设备服务
-    pub fn new(local_uuid: String) -> Result<Self> {
+    pub fn new(db: Arc<Mutex<Database>>, local_uuid: String) -> Result<Self> {
         let crypto_service = Arc::new(CryptoService::new());
-        
+
         Ok(Self {
-            db: Arc::new(Mutex::new(Database::new()?)),
+            db,
             crypto_service,
             local_uuid,
         })
@@ -56,5 +57,17 @@ impl DeviceService {
     /// 获取加密服务
     pub fn get_crypto_service(&self) -> Arc<CryptoService> {
         Arc::clone(&self.crypto_service)
+    }
+
+    /// 清理超时设备
+    pub async fn cleanup_offline_devices(&self, timeout_seconds: i64) -> Result<()> {
+        let mut db = self.db.lock().await;
+        let timeout_timestamp = Utc::now().timestamp() - timeout_seconds;
+
+        db.update_device_online_status(timeout_timestamp)?;
+
+        tracing::info!("已清理超时设备，超时时间: {} 秒", timeout_seconds);
+
+        Ok(())
     }
 }

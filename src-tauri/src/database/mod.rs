@@ -347,4 +347,13 @@ impl Database {
 
         Ok(())
     }
+
+    /// 更新设备在线状态
+    pub fn update_device_online_status(&mut self, last_seen: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE devices SET is_online = 0 WHERE last_seen < ?",
+            [last_seen],
+        )?;
+        Ok(())
+    }
 }

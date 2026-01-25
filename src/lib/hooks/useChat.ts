@@ -14,6 +14,7 @@ interface UseChatReturn {
   isOnline: boolean;
   currentDevice: Device | null;
   localUuid: string | null;
+  errorMessage: string | null;
   loadMessages: () => Promise<void>;
   loadDeviceInfo: () => Promise<void>;
   handleSendText: (content: string) => Promise<void>;
@@ -25,6 +26,7 @@ interface UseChatReturn {
   isLocalMessage: (message: Message) => boolean;
   scrollToBottom: (container: HTMLDivElement) => void;
   init: () => Promise<void>;
+  clearError: () => void;
 }
 
 export function useChat(options: UseChatOptions): UseChatReturn {
@@ -35,6 +37,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   let isOnline = $state(false);
   let currentDevice: Device | null = $state(null);
   let localUuid: string | null = $state(null);
+  let errorMessage: string | null = $state(null);
 
   async function loadMessages() {
     const uuid = conversationUuid();
@@ -42,6 +45,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       return;
     }
 
+    errorMessage = null;
     isLoading = true;
     try {
       messages = await chatApi.getMessages(uuid);
@@ -49,6 +53,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       onNewMessage();
     } catch (error) {
       console.error('加载消息失败:', error);
+      errorMessage = '加载消息失败，请检查网络连接';
       messages = [];
     } finally {
       isLoading = false;
@@ -67,6 +72,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       isOnline = currentDevice?.is_online || false;
     } catch (error) {
       console.error('加载设备信息失败:', error);
+      errorMessage = '加载设备信息失败，请重试';
     }
   }
 
@@ -76,6 +82,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       return;
     }
 
+    errorMessage = null;
     try {
       const message = await chatApi.sendTextMessage(uuid, content);
       messages = [...messages, message];
@@ -83,6 +90,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       onNewMessage();
     } catch (error) {
       console.error('发送消息失败:', error);
+      errorMessage = '发送消息失败，请检查对方设备是否在线';
     }
   }
 
@@ -96,6 +104,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       return;
     }
 
+    errorMessage = null;
     try {
       const message = await chatApi.sendFileMessage(
         uuid,
@@ -108,6 +117,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       onNewMessage();
     } catch (error) {
       console.error('发送文件失败:', error);
+      errorMessage = '发送文件失败，请重试';
     }
   }
 
@@ -124,7 +134,12 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       localUuid = await chatApi.getLocalUuid();
     } catch (error) {
       console.error('获取本地 UUID 失败:', error);
+      errorMessage = '初始化失败，请重启应用';
     }
+  }
+
+  function clearError() {
+    errorMessage = null;
   }
 
   return {
@@ -133,6 +148,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     isOnline,
     currentDevice,
     localUuid,
+    errorMessage,
     loadMessages,
     loadDeviceInfo,
     handleSendText,
@@ -140,5 +156,6 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     isLocalMessage,
     scrollToBottom,
     init,
+    clearError,
   };
 }

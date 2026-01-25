@@ -1,7 +1,9 @@
 use anyhow::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Mutex;
+use tokio::time::{interval, timeout};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMessage};
 use futures_util::SinkExt;
 use crate::models::{Device, WebSocketMessage};
@@ -44,11 +46,21 @@ impl WebSocketClient {
         };
 
         if needs_connection {
-            let (ws_stream, _) = connect_async(&ws_url).await
-                .map_err(|e| anyhow::anyhow!("WebSocket连接失败 {}: {}", ws_url, e))?;
+            match timeout(Duration::from_secs(10), connect_async(&ws_url)).await {
+                Ok(Ok((ws_stream, _))) => {
+                    let mut connections = self.connections.lock().await;
+                    connections.insert(device_key.clone(), ws_stream);
 
-            let mut connections = self.connections.lock().await;
-            connections.insert(device_key.clone(), ws_stream);
+                    // 启动心跳任务
+                    self.start_keepalive(device_key.clone()).await;
+                }
+                Ok(Err(e)) => {
+                    return Err(anyhow::anyhow!("WebSocket连接超时 {}: {}", ws_url, e));
+                }
+                Err(e) => {
+                    return Err(anyhow::anyhow!("WebSocket连接失败 {}: {}", ws_url, e));
+                }
+            }
         }
 
         // 获取连接并发送消息
@@ -60,6 +72,30 @@ impl WebSocketClient {
         }
 
         Ok(())
+    }
+
+    /// 启动心跳检测
+    async fn start_keepalive(&self, device_key: String) {
+        let connections = Arc::clone(&self.connections);
+
+        tokio::spawn(async move {
+            let mut interval = interval(Duration::from_secs(30));
+
+            loop {
+                interval.tick().await;
+
+                let mut connections = connections.lock().await;
+                if let Some(ws_stream) = connections.get_mut(&device_key) {
+                    if ws_stream.send(WsMessage::Ping(vec![].into())).await.is_err() {
+                        tracing::warn!("心跳失败，关闭连接: {}", device_key);
+                        connections.remove(&device_key);
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+        });
     }
 
     /// 关闭指定设备的连接

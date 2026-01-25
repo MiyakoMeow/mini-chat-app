@@ -39,7 +39,7 @@ impl AppState {
 
         let db = Arc::new(Mutex::new(db));
 
-        let device_service = Arc::new(DeviceService::new(local_uuid.clone())?);
+        let device_service = Arc::new(DeviceService::new(db.clone(), local_uuid.clone())?);
         let websocket_client = Arc::new(Mutex::new(Some(WebSocketClient::new())));
 
         let chat_service = Arc::new(ChatService::new(

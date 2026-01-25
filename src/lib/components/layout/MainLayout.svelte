@@ -15,6 +15,8 @@
   let conversations: Conversation[] = $state([]);
   let selectedConversationUuid: string | null = $state(null);
   let selectedContactUuid: string | null = $state(null);
+  let lastDevicesUpdate = $state(0);
+  let lastConversationsUpdate = $state(0);
 
   type MobileTab = 'contacts' | 'conversations' | 'chat';
   let mobileTab: MobileTab = $state('conversations');
@@ -24,8 +26,14 @@
     loadConversations();
 
     const interval = setInterval(() => {
-      loadDevices();
-      loadConversations();
+      const now = Date.now();
+      // 优化：避免频繁请求，至少间隔 5 秒
+      if (now - lastDevicesUpdate >= 5000) {
+        loadDevices();
+      }
+      if (now - lastConversationsUpdate >= 5000) {
+        loadConversations();
+      }
     }, 5000);
 
     return () => clearInterval(interval);
@@ -33,7 +41,12 @@
 
   async function loadDevices() {
     try {
-      devices = await deviceApi.getDevices();
+      const newDevices = await deviceApi.getDevices();
+      // 只有当数据变化时才更新
+      if (JSON.stringify(newDevices) !== JSON.stringify(devices)) {
+        devices = newDevices;
+        lastDevicesUpdate = Date.now();
+      }
     } catch (error) {
       console.error('加载设备失败:', error);
     }
@@ -41,7 +54,12 @@
 
   async function loadConversations() {
     try {
-      conversations = await chatApi.getConversations();
+      const newConversations = await chatApi.getConversations();
+      // 只有当数据变化时才更新
+      if (JSON.stringify(newConversations) !== JSON.stringify(conversations)) {
+        conversations = newConversations;
+        lastConversationsUpdate = Date.now();
+      }
     } catch (error) {
       console.error('加载对话失败:', error);
     }

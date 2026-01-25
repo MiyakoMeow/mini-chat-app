@@ -20,6 +20,13 @@ impl FileService {
 
     /// 保存文件
     pub async fn save_file(&self, data: Vec<u8>, extension: &str) -> Result<String> {
+        const MAX_FILE_SIZE: usize = 100 * 1024 * 1024; // 100MB
+
+        // 检查文件大小
+        if data.len() > MAX_FILE_SIZE {
+            return Err(anyhow::anyhow!("文件过大，最大支持 100MB"));
+        }
+
         let file_id = Uuid::new_v4().to_string();
         let mut file_path = Self::get_upload_dir()?;
         file_path.push(format!("{}.{}", file_id, extension));
