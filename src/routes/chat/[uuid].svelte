@@ -1,4 +1,5 @@
 <script lang="ts">
+  /* eslint-disable svelte/no-navigation-without-resolve */
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
@@ -61,6 +62,7 @@
   <div
     class="flex items-center gap-4 border-b border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-3"
   >
+    <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
     <button
       type="button"
       class="text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"

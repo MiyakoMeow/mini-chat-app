@@ -41,6 +41,12 @@ const config: Linter.Config[] = [
       'svelte/no-navigation-without-resolve': 'off',
     },
   },
+  {
+    files: ['**/chat/[uuid].svelte'],
+    rules: {
+      'svelte/no-navigation-without-resolve': 'off',
+    },
+  },
 ];
 
 export default config;

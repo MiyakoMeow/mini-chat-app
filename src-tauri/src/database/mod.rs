@@ -186,15 +186,16 @@ impl Database {
         // 获取设备昵称
         let peer_nickname = self.get_device_nickname(peer_uuid)?;
 
-        // 获取未读数
+        // 计算未读数：如果是对方发送的消息，在当前基础上+1
         let unread_count = if message.from_uuid != self.get_local_uuid()? {
-            self.count_unread_messages(&conversation_uuid)?
+            let existing = self.get_conversation_unread_count(&conversation_uuid)?;
+            existing + 1
         } else {
             0
         };
 
         self.conn.execute(
-            "INSERT OR REPLACE INTO conversations 
+            "INSERT OR REPLACE INTO conversations
              (uuid, peer_uuid, peer_nickname, last_message, last_message_time, unread_count)
              VALUES (?, ?, ?, ?, ?, ?)",
             rusqlite::params![
@@ -244,6 +245,18 @@ impl Database {
             .prepare("SELECT COUNT(*) FROM messages WHERE conversation_uuid = ? AND is_read = 0")?;
 
         let count: i64 = stmt.query_row([conversation_uuid], |row| row.get(0))?;
+        Ok(count)
+    }
+
+    /// 获取对话当前未读数
+    fn get_conversation_unread_count(&self, conversation_uuid: &str) -> Result<i64> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT unread_count FROM conversations WHERE uuid = ?")?;
+
+        let count: i64 = stmt
+            .query_row([conversation_uuid], |row| row.get(0))
+            .unwrap_or(0);
         Ok(count)
     }
 

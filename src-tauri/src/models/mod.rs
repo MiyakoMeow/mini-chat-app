@@ -31,6 +31,7 @@ pub enum MessageType {
     Text,
     Image,
     Video,
+    File,
 }
 
 impl From<&str> for MessageType {
@@ -38,6 +39,7 @@ impl From<&str> for MessageType {
         match s {
             "image" => MessageType::Image,
             "video" => MessageType::Video,
+            "file" => MessageType::File,
             _ => MessageType::Text,
         }
     }
@@ -49,6 +51,7 @@ impl From<MessageType> for String {
             MessageType::Text => "text".to_string(),
             MessageType::Image => "image".to_string(),
             MessageType::Video => "video".to_string(),
+            MessageType::File => "file".to_string(),
         }
     }
 }

@@ -2,13 +2,15 @@ use anyhow::Result;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use crate::database::Database;
-use crate::models::{Message, Conversation};
+use crate::models::{Message, Conversation, WebSocketMessage};
 use crate::services::DeviceService;
+use crate::network::WebSocketClient;
 
 /// 聊天服务
 pub struct ChatService {
     db: Arc<Mutex<Database>>,
     device_service: Arc<DeviceService>,
+    websocket_client: Arc<Mutex<Option<WebSocketClient>>>,
 }
 
 impl ChatService {
@@ -17,7 +19,13 @@ impl ChatService {
         Ok(Self {
             db,
             device_service,
+            websocket_client: Arc::new(Mutex::new(None)),
         })
+    }
+
+    /// 设置WebSocket客户端
+    pub fn set_websocket_client(&mut self, client: Arc<Mutex<Option<WebSocketClient>>>) {
+        self.websocket_client = client;
     }
     
     /// 保存消息
@@ -61,17 +69,34 @@ impl ChatService {
     ) -> Result<Message> {
         let local_uuid = self.device_service.get_local_uuid();
         let conversation_uuid = self.get_conversation_uuid(local_uuid, to_uuid);
-        
+
         // 获取接收者设备
         let device = self.device_service.get_device(to_uuid).await?;
-        
+
         // 获取加密服务
         let crypto_service = self.device_service.get_crypto_service();
-        
+
         // 加密消息
         let shared_key = crypto_service.derive_shared_key(&device.public_key)?;
         let encrypted_content = crypto_service.encrypt(content.as_bytes(), &shared_key)?;
-        
+
+        // 创建WebSocket消息
+        let ws_message = WebSocketMessage {
+            r#type: "message".to_string(),
+            from: local_uuid.to_string(),
+            to: to_uuid.to_string(),
+            message_type: "text".to_string(),
+            encrypted_data: encrypted_content.clone(),
+            timestamp: chrono::Utc::now().timestamp(),
+        };
+
+        // 发送WebSocket消息
+        if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {
+            if let Err(e) = ws_client.send_message(&device, &ws_message).await {
+                tracing::error!("发送WebSocket消息失败: {}", e);
+            }
+        }
+
         let message = Message {
             id: None,
             conversation_uuid,
@@ -85,9 +110,9 @@ impl ChatService {
             timestamp: chrono::Utc::now(),
             is_read: false,
         };
-        
+
         self.save_message(&message).await?;
-        
+
         Ok(message)
     }
     
@@ -101,17 +126,40 @@ impl ChatService {
     ) -> Result<Message> {
         let local_uuid = self.device_service.get_local_uuid();
         let conversation_uuid = self.get_conversation_uuid(local_uuid, to_uuid);
-        
+
         // 获取接收者设备
         let device = self.device_service.get_device(to_uuid).await?;
-        
+
         // 获取加密服务
         let crypto_service = self.device_service.get_crypto_service();
-        
+
         // 加密文件路径作为消息内容
         let shared_key = crypto_service.derive_shared_key(&device.public_key)?;
         let encrypted_content = crypto_service.encrypt(file_path.as_bytes(), &shared_key)?;
-        
+
+        // 创建WebSocket消息
+        let message_type_str = match message_type {
+            crate::models::MessageType::Image => "image",
+            crate::models::MessageType::Video => "video",
+            crate::models::MessageType::File => "file",
+        };
+
+        let ws_message = WebSocketMessage {
+            r#type: "message".to_string(),
+            from: local_uuid.to_string(),
+            to: to_uuid.to_string(),
+            message_type: message_type_str.to_string(),
+            encrypted_data: encrypted_content.clone(),
+            timestamp: chrono::Utc::now().timestamp(),
+        };
+
+        // 发送WebSocket消息
+        if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {
+            if let Err(e) = ws_client.send_message(&device, &ws_message).await {
+                tracing::error!("发送WebSocket消息失败: {}", e);
+            }
+        }
+
         let message = Message {
             id: None,
             conversation_uuid,
@@ -125,9 +173,9 @@ impl ChatService {
             timestamp: chrono::Utc::now(),
             is_read: false,
         };
-        
+
         self.save_message(&message).await?;
-        
+
         Ok(message)
     }
 }

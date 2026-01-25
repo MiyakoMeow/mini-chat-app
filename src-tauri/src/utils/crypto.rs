@@ -60,7 +60,7 @@ impl CryptoService {
         hex::encode(self.private_key.to_bytes())
     }
 
-    /// ECDH密钥交换（使用临时密钥）
+    /// ECDH密钥交换（使用静态密钥）
     pub fn derive_shared_key(&self, peer_public_key_hex: &str) -> Result<Vec<u8>> {
         let peer_bytes = hex::decode(peer_public_key_hex)?;
         let peer_array: [u8; 32] = peer_bytes
@@ -68,12 +68,8 @@ impl CryptoService {
             .map_err(|_| anyhow::anyhow!("公钥长度错误"))?;
         let peer_public_key = PublicKey::from(peer_array);
 
-        // 使用临时密钥进行密钥交换（更安全）
-        let ephemeral_secret = EphemeralSecret::random_from_rng(&mut OsRng);
-        let _ephemeral_public = PublicKey::from(&ephemeral_secret);
-
-        // 计算共享密钥
-        let shared_secret = ephemeral_secret.diffie_hellman(&peer_public_key);
+        // 使用静态私钥进行密钥交换
+        let shared_secret = self.private_key.diffie_hellman(&peer_public_key);
 
         // 使用共享密钥的前32字节作为密钥
         let key_bytes = shared_secret.as_bytes();

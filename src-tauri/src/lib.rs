@@ -10,7 +10,7 @@ use tauri::{Manager, State};
 use tokio::sync::Mutex;
 
 use crate::database::Database;
-use crate::network::{DiscoveryService, WebSocketService, HttpService};
+use crate::network::{DiscoveryService, WebSocketService, HttpService, WebSocketClient};
 use crate::services::{ChatService, DeviceService, FileService};
 use crate::utils::crypto::CryptoService;
 
@@ -24,23 +24,31 @@ pub struct AppState {
     pub discovery_service: Arc<Mutex<Option<DiscoveryService>>>,
     pub websocket_service: Arc<Mutex<Option<WebSocketService>>>,
     pub http_service: Arc<Mutex<Option<HttpService>>>,
+    pub websocket_client: Arc<Mutex<Option<WebSocketClient>>>,
 }
 
 impl AppState {
     /// 初始化应用状态
     pub async fn new() -> Result<Self> {
         let mut db = Database::new()?;
-        
+
         let local_uuid = crate::utils::crypto::generate_uuid();
         let user = db.get_or_create_user(&local_uuid, "默认用户")?;
-        
+
         tracing::info!("用户已创建: {} ({})", user.nickname, user.uuid);
-        
+
         let db = Arc::new(Mutex::new(db));
-        
+
         let device_service = Arc::new(DeviceService::new(local_uuid.clone())?);
+        let crypto_service = Arc::new(CryptoService::new());
         let chat_service = Arc::new(ChatService::new(db.clone(), device_service.clone())?);
         let file_service = Arc::new(FileService::new()?);
+        let websocket_client = Arc::new(Mutex::new(Some(WebSocketClient::new(crypto_service.clone()))));
+
+        // 设置ChatService的WebSocket客户端
+        Arc::get_mut(&mut chat_service)
+            .expect("ChatService唯一引用")
+            .set_websocket_client(websocket_client.clone());
 
         Ok(Self {
             db,
@@ -50,6 +58,7 @@ impl AppState {
             discovery_service: Arc::new(Mutex::new(None)),
             websocket_service: Arc::new(Mutex::new(None)),
             http_service: Arc::new(Mutex::new(None)),
+            websocket_client,
         })
     }
 
@@ -135,6 +144,12 @@ async fn get_online_devices(state: State<'_, AppState>) -> Result<Vec<crate::mod
     state.device_service.get_online_devices().await.map_err(|e| e.to_string())
 }
 
+/// 保存设备
+#[tauri::command]
+async fn save_device(device: crate::models::Device, state: State<'_, AppState>) -> Result<(), String> {
+    state.device_service.save_device(&device).await.map_err(|e| e.to_string())
+}
+
 /// 获取对话列表
 #[tauri::command]
 async fn get_conversations(state: State<'_, AppState>) -> Result<Vec<crate::models::Conversation>, String> {
@@ -173,6 +188,7 @@ async fn send_file_message(
     let msg_type = match message_type.as_str() {
         "image" => crate::models::MessageType::Image,
         "video" => crate::models::MessageType::Video,
+        "file" => crate::models::MessageType::File,
         _ => return Err("不支持的消息类型".to_string()),
     };
     state.chat_service.send_file_message(&to_uuid, &file_path, file_size, msg_type).await.map_err(|e| e.to_string())
@@ -245,6 +261,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_local_uuid,
             get_online_devices,
+            save_device,
             get_conversations,
             get_messages,
             send_text_message,
