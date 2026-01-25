@@ -5,24 +5,56 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-/// 文件服务
 pub struct FileService {
     files: Arc<Mutex<HashMap<String, PathBuf>>>,
 }
 
 impl FileService {
-    /// 创建文件服务
     pub fn new() -> Result<Self> {
-        Ok(Self {
+        let service = Self {
             files: Arc::new(Mutex::new(HashMap::new())),
-        })
+        };
+
+        let files_clone = service.files.clone();
+        tokio::spawn(async move {
+            let _ = Self::rebuild_file_index(&files_clone).await;
+        });
+
+        Ok(service)
     }
 
-    /// 保存文件
-    pub async fn save_file(&self, data: Vec<u8>, extension: &str) -> Result<String> {
-        const MAX_FILE_SIZE: usize = 100 * 1024 * 1024; // 100MB
+    async fn rebuild_file_index(files: &Arc<Mutex<HashMap<String, PathBuf>>>) -> Result<()> {
+        let upload_dir = Self::get_upload_dir()?;
 
-        // 检查文件大小
+        if !upload_dir.exists() {
+            return Ok(());
+        }
+
+        let mut entries = tokio::fs::read_dir(upload_dir).await?;
+        let mut files = files.lock().await;
+
+        while let Some(entry) = entries.next_entry().await? {
+            let path = entry.path();
+            if path.is_file() {
+                if let Some(file_name) = path.file_name() {
+                    if let Some(file_id) = file_name.to_str() {
+                        if let Some(id) = file_id.split('.').next() {
+                            if uuid::Uuid::parse_str(id).is_ok() {
+                                files.insert(id.to_string(), path);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        tracing::info!("文件索引已重建，共 {} 个文件", files.len());
+        Ok(())
+    }
+
+    pub async fn save_file(&self, data: Vec<u8>, extension: &str) -> Result<String> {
+        const MAX_FILE_SIZE: usize = 100 * 1024 * 1024;
+
         if data.len() > MAX_FILE_SIZE {
             return Err(anyhow::anyhow!("文件过大，最大支持 100MB"));
         }
@@ -40,13 +72,11 @@ impl FileService {
         Ok(file_id)
     }
 
-    /// 获取文件路径
     pub async fn get_file_path(&self, file_id: &str) -> Option<PathBuf> {
         let files = self.files.lock().await;
         files.get(file_id).cloned()
     }
 
-    /// 获取文件数据
     pub async fn get_file_data(&self, file_id: &str) -> Result<Option<Vec<u8>>> {
         if let Some(file_path) = self.get_file_path(file_id).await {
             let data = tokio::fs::read(file_path).await?;
@@ -56,7 +86,6 @@ impl FileService {
         }
     }
 
-    /// 删除文件
     pub async fn delete_file(&self, file_id: &str) -> Result<()> {
         let mut files = self.files.lock().await;
         if let Some(file_path) = files.remove(file_id) {
@@ -65,7 +94,6 @@ impl FileService {
         Ok(())
     }
 
-    /// 获取上传目录
     fn get_upload_dir() -> Result<PathBuf> {
         let mut path = dirs::data_dir().ok_or_else(|| anyhow::anyhow!("无法获取数据目录"))?;
         path.push("mini-chat");
@@ -73,7 +101,6 @@ impl FileService {
         Ok(path)
     }
 
-    /// 清理临时文件
     pub async fn cleanup_temp_files(&self) -> Result<()> {
         let upload_dir = Self::get_upload_dir()?;
 

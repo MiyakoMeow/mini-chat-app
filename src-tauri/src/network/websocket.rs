@@ -115,10 +115,10 @@ impl WebSocketService {
         chat_service: Arc<ChatService>,
         crypto_service: Arc<CryptoService>,
     ) {
-        let mut receiver = {
+        let (mut sender, mut receiver) = {
             let mut clients = clients.lock().await;
             if let Some(client) = clients.remove(&client_id) {
-                client.split().1
+                client.split()
             } else {
                 return;
             }
@@ -127,7 +127,13 @@ impl WebSocketService {
         while let Some(msg) = receiver.next().await {
             match msg {
                 Ok(WsMessage::Text(text)) => {
-                    if let Ok(ws_msg) = serde_json::from_str::<WebSocketMessage>(&text) {
+                    if text.contains("\"type\":\"ack\"") {
+                        if let Ok(ack_msg) = serde_json::from_str::<crate::models::WebSocketMessage>(&text) {
+                            if let Some(ack_id) = &ack_msg.ack_id {
+                                tracing::debug!("收到 ACK: {}", ack_id);
+                            }
+                        }
+                    } else if let Ok(ws_msg) = serde_json::from_str::<WebSocketMessage>(&text) {
                         match self
                             .process_websocket_message(
                                 &ws_msg,
@@ -138,8 +144,27 @@ impl WebSocketService {
                             .await
                         {
                             Ok(message) => {
-                                // 广播消息给所有客户端
                                 let _ = message_sender.send(message);
+
+                                let ack = WebSocketMessage {
+                                    r#type: "ack".to_string(),
+                                    from: ws_msg.to.clone(),
+                                    to: ws_msg.from.clone(),
+                                    message_type: String::new(),
+                                    encrypted_data: String::new(),
+                                    timestamp: chrono::Utc::now().timestamp(),
+                                    file_size: None,
+                                    sender_http_port: None,
+                                    sender_ip: None,
+                                    signature: String::new(),
+                                    ack_id: ws_msg.ack_id.clone(),
+                                };
+
+                                let ack_json = serde_json::to_string(&ack).unwrap_or_default();
+                                use futures_util::SinkExt;
+                                if let Err(e) = sender.send(WsMessage::Text(ack_json.into())).await {
+                                    tracing::error!("发送 ACK 失败: {}", e);
+                                }
                             }
                             Err(e) => {
                                 tracing::error!("处理WebSocket消息失败: {}", e);
@@ -158,12 +183,6 @@ impl WebSocketService {
                 _ => {}
             }
         }
-
-        // 移除客户端
-        {
-            let mut clients = clients.lock().await;
-            clients.remove(&client_id);
-        }
     }
 
     /// 处理WebSocket消息
@@ -177,10 +196,10 @@ impl WebSocketService {
         // 获取发送者设备
         let device = device_service.get_device(&ws_msg.from).await?;
 
-        // 验证签名
+        // 验证签名（使用设备的签名公钥）
         let message_data = serde_json::to_vec(&ws_msg)?;
 
-        if !crypto_service.verify_signature(&device.public_key, &message_data, &ws_msg.signature)? {
+        if !crypto_service.verify_signature(&device.signing_public_key, &message_data, &ws_msg.signature)? {
             tracing::warn!("消息签名验证失败，可能存在篡改");
             return Err(anyhow::anyhow!("消息签名验证失败"));
         }
@@ -331,7 +350,8 @@ impl WebSocketService {
                 .crypto_service
                 .encrypt(content.as_bytes(), &shared_key)?;
 
-            let ws_message = WebSocketMessage {
+            // 创建不包含签名的消息
+            let unsigned_message = WebSocketMessage {
                 r#type: "message".to_string(),
                 from: message.from_uuid.clone(),
                 to: message.to_uuid.clone(),
@@ -342,10 +362,11 @@ impl WebSocketService {
                 sender_ip: None,
                 sender_http_port: None,
                 signature: String::new(),
+                ack_id: None,
             };
 
-            // 生成消息签名
-            let message_json = serde_json::to_string(&ws_message)?;
+            // 对不包含签名的消息进行签名
+            let message_json = serde_json::to_string(&unsigned_message)?;
             let signature = self
                 .crypto_service
                 .sign(message_json.as_bytes())
@@ -356,7 +377,7 @@ impl WebSocketService {
 
             let signed_message = WebSocketMessage {
                 signature,
-                ..ws_message
+                ..unsigned_message
             };
 
             let message_json = serde_json::to_string(&signed_message)?;

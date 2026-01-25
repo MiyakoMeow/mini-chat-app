@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS users (
     nickname TEXT NOT NULL,
     public_key TEXT NOT NULL,
     private_key TEXT NOT NULL,  -- 存储私钥（安全加密）
+    signing_public_key TEXT NOT NULL,  -- Ed25519 签名公钥
+    signing_private_key TEXT NOT NULL, -- Ed25519 签名私钥（安全加密）
     encryption_salt TEXT,  -- 密钥派生使用的随机盐
     created_at INTEGER NOT NULL,
     last_active INTEGER NOT NULL
@@ -16,7 +18,8 @@ CREATE TABLE IF NOT EXISTS devices (
     ip_address TEXT NOT NULL,
     port INTEGER NOT NULL,
     http_port INTEGER NOT NULL,
-    public_key TEXT NOT NULL,
+    public_key TEXT NOT NULL,        -- X25519 公钥（用于加密）
+    signing_public_key TEXT NOT NULL, -- Ed25519 公钥（用于签名）
     last_seen INTEGER NOT NULL,
     is_online INTEGER NOT NULL DEFAULT 1
 );

@@ -41,7 +41,13 @@ impl AppState {
 
         let db = Arc::new(Mutex::new(db));
 
-        let device_service = Arc::new(DeviceService::new(db.clone(), local_uuid.clone())?);
+        // 使用用户的签名密钥创建 crypto_service
+        let device_service = Arc::new(DeviceService::from_user(
+            db.clone(),
+            local_uuid.clone(),
+            &user.private_key,
+            &user.signing_private_key,
+        )?);
         let websocket_client = Arc::new(Mutex::new(Some(WebSocketClient::new())));
 
         let chat_service = Arc::new(ChatService::new(
@@ -77,10 +83,13 @@ impl AppState {
         let port = config.ws_port;
         let http_port = config.http_port;
 
-        let crypto_service = Arc::new(CryptoService::from_private_key_hex(
+        // 使用用户的密钥创建 crypto_service
+        let crypto_service = Arc::new(CryptoService::from_keys(
             &local_uuid.private_key,
+            &local_uuid.signing_private_key,
         )?);
         let public_key = crypto_service.get_public_key();
+        let signing_public_key = crypto_service.get_signing_public_key();
 
         // 启动UDP发现服务
         let (discovery_service, _discovery_rx) = DiscoveryService::new(
@@ -90,6 +99,7 @@ impl AppState {
             port,
             http_port,
             public_key.clone(),
+            signing_public_key,
         )
         .await?;
         discovery_service.start().await?;
@@ -290,10 +300,24 @@ pub fn run() {
             app.manage(state.clone());
 
             let handle = app.handle().clone();
+            let device_service = state.device_service.clone();
+
+            // 启动网络服务
             tauri::async_runtime::spawn(async move {
                 let state_handle = handle.state::<AppState>();
                 if let Err(e) = state_handle.start_network_services().await {
                     tracing::error!("启动网络服务失败: {}", e);
+                }
+            });
+
+            // 启动设备在线状态清理任务（每5分钟清理一次）
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300));
+                loop {
+                    interval.tick().await;
+                    if let Err(e) = device_service.cleanup_offline_devices(120).await {
+                        tracing::error!("清理离线设备失败: {}", e);
+                    }
                 }
             });
 

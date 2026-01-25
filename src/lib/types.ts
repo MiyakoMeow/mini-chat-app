@@ -21,6 +21,7 @@ export type Device = {
   port: number;
   http_port: number;
   public_key: string;
+  signing_public_key: string;
   last_seen: Date;
   is_online: boolean;
 };
@@ -43,11 +44,12 @@ export type DiscoveryPacket = {
   port: number;
   http_port: number;
   public_key: string;
+  signing_public_key: string;
   timestamp: number;
 };
 
 export type WebSocketMessage = {
-  type: 'message';
+  type: 'message' | 'ack' | 'ping' | 'pong';
   from: string;
   to: string;
   message_type: 'text' | 'image' | 'video' | 'file';
@@ -56,6 +58,8 @@ export type WebSocketMessage = {
   file_size?: number;
   sender_http_port?: number;
   sender_ip?: string;
+  signature: string;
+  ack_id?: string;
 };
 
 export type NewMessageEvent = {

@@ -18,6 +18,7 @@ pub struct DiscoveryService {
     port: u16,
     http_port: u16,
     public_key: String,
+    signing_public_key: String,
     broadcast_addr: SocketAddr,
 }
 
@@ -30,6 +31,7 @@ impl DiscoveryService {
         port: u16,
         http_port: u16,
         public_key: String,
+        signing_public_key: String,
     ) -> Result<(Self, broadcast::Receiver<Device>)> {
         let broadcast_addr: SocketAddr = std::env::var("BROADCAST_ADDR")
             .ok()
@@ -50,6 +52,7 @@ impl DiscoveryService {
             port,
             http_port,
             public_key,
+            signing_public_key,
             broadcast_addr,
         };
 
@@ -70,6 +73,7 @@ impl DiscoveryService {
         let port = self.port;
         let http_port = self.http_port;
         let public_key = self.public_key.clone();
+        let signing_public_key = self.signing_public_key.clone();
 
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(30));
@@ -77,8 +81,14 @@ impl DiscoveryService {
             loop {
                 interval.tick().await;
 
-                match create_discovery_packet(&local_uuid, &nickname, port, http_port, &public_key)
-                {
+                match create_discovery_packet(
+                    &local_uuid,
+                    &nickname,
+                    port,
+                    http_port,
+                    &public_key,
+                    &signing_public_key,
+                ) {
                     Ok(packet) => {
                         if let Ok(json) = serde_json::to_string(&packet) {
                             let _ = broadcast_socket
@@ -125,6 +135,7 @@ impl DiscoveryService {
                                     port: packet.port,
                                     http_port: packet.http_port,
                                     public_key: packet.public_key.clone(),
+                                    signing_public_key: packet.signing_public_key.clone(),
                                     last_seen: chrono::Utc::now(),
                                     is_online: true,
                                 };
@@ -157,6 +168,7 @@ impl DiscoveryService {
             self.port,
             self.http_port,
             &self.public_key,
+            &self.signing_public_key,
         )?;
 
         let json = serde_json::to_string(&packet)?;

@@ -6,6 +6,7 @@ use crate::utils::crypto::get_local_ip;
 use anyhow::Result;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
 /// 聊天服务
 pub struct ChatService {
@@ -80,8 +81,9 @@ impl ChatService {
         let shared_key = crypto_service.derive_shared_key(&device.public_key)?;
         let encrypted_content = crypto_service.encrypt(content.as_bytes(), &shared_key)?;
 
-        // 创建WebSocket消息
-        let mut ws_message = WebSocketMessage {
+        // 创建WebSocket消息（不包含签名）
+        let ack_id = Uuid::new_v4().to_string();
+        let unsigned_message = WebSocketMessage {
             r#type: "message".to_string(),
             from: local_uuid.to_string(),
             to: to_uuid.to_string(),
@@ -92,17 +94,23 @@ impl ChatService {
             sender_http_port: None,
             sender_ip: None,
             signature: String::new(),
+            ack_id: Some(ack_id.clone()),
         };
 
-        // 生成消息签名
-        let message_json = serde_json::to_string(&ws_message)?;
-        ws_message.signature = crypto_service
+        // 对不包含签名的消息进行签名
+        let message_json = serde_json::to_string(&unsigned_message)?;
+        let signature = crypto_service
             .sign(message_json.as_bytes())
             .ok_or_else(|| anyhow::anyhow!("签名生成失败"))?;
 
-        // 发送WebSocket消息
+        let ws_message = WebSocketMessage {
+            signature,
+            ..unsigned_message
+        };
+
+        // 发送WebSocket消息并等待确认
         if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {
-            if let Err(e) = ws_client.send_message(&device, &ws_message).await {
+            if let Err(e) = ws_client.send_message_with_ack(&device, &ws_message, &ack_id).await {
                 tracing::error!("发送WebSocket消息失败: {}", e);
             }
         }
@@ -159,7 +167,9 @@ impl ChatService {
         let local_ip = get_local_ip()?;
         let http_port = 8766u16;
 
-        let mut ws_message = WebSocketMessage {
+        // 创建WebSocket消息（不包含签名）
+        let ack_id = Uuid::new_v4().to_string();
+        let unsigned_message = WebSocketMessage {
             r#type: "message".to_string(),
             from: local_uuid.to_string(),
             to: to_uuid.to_string(),
@@ -170,17 +180,23 @@ impl ChatService {
             sender_http_port: Some(http_port),
             sender_ip: Some(local_ip),
             signature: String::new(),
+            ack_id: Some(ack_id.clone()),
         };
 
-        // 生成消息签名
-        let message_json = serde_json::to_string(&ws_message)?;
-        ws_message.signature = crypto_service
+        // 对不包含签名的消息进行签名
+        let message_json = serde_json::to_string(&unsigned_message)?;
+        let signature = crypto_service
             .sign(message_json.as_bytes())
             .ok_or_else(|| anyhow::anyhow!("签名生成失败"))?;
 
-        // 发送WebSocket消息
+        let ws_message = WebSocketMessage {
+            signature,
+            ..unsigned_message
+        };
+
+        // 发送WebSocket消息并等待确认
         if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {
-            if let Err(e) = ws_client.send_message(&device, &ws_message).await {
+            if let Err(e) = ws_client.send_message_with_ack(&device, &ws_message, &ack_id).await {
                 tracing::error!("发送WebSocket消息失败: {}", e);
             }
         }

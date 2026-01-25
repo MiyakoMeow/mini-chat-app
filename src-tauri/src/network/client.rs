@@ -1,20 +1,20 @@
 use crate::models::{Device, WebSocketMessage};
 use anyhow::Result;
-use futures_util::SinkExt;
+use futures_util::{SinkExt, StreamExt};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, oneshot};
 use tokio::time::{interval, timeout};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMessage};
 
-/// WebSocket连接包装
 type WebSocketStream =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// WebSocket客户端服务
 pub struct WebSocketClient {
     connections: Arc<Mutex<HashMap<String, WebSocketStream>>>,
+    pending_acks: Arc<Mutex<HashMap<String, oneshot::Sender<bool>>>>,
 }
 
 impl Default for WebSocketClient {
@@ -24,14 +24,53 @@ impl Default for WebSocketClient {
 }
 
 impl WebSocketClient {
-    /// 创建WebSocket客户端服务
     pub fn new() -> Self {
         Self {
             connections: Arc::new(Mutex::new(HashMap::new())),
+            pending_acks: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
-    /// 发送消息到指定设备
+    pub async fn send_message_with_ack(
+        &self,
+        to_device: &Device,
+        ws_message: &WebSocketMessage,
+        ack_id: &str,
+    ) -> Result<()> {
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut pending = self.pending_acks.lock().await;
+            pending.insert(ack_id.to_string(), tx);
+        }
+
+        self.send_message(to_device, ws_message).await?;
+
+        match timeout(Duration::from_secs(10), rx).await {
+            Ok(Ok(true)) => {
+                tracing::debug!("消息 {} 已送达", ack_id);
+                Ok(())
+            }
+            Ok(Ok(false)) => Err(anyhow::anyhow!("消息确认失败")),
+            Ok(Err(_)) => {
+                let mut pending = self.pending_acks.lock().await;
+                pending.remove(ack_id);
+                Err(anyhow::anyhow!("接收确认失败"))
+            }
+            Err(_) => {
+                let mut pending = self.pending_acks.lock().await;
+                pending.remove(ack_id);
+                Err(anyhow::anyhow!("消息确认超时"))
+            }
+        }
+    }
+
+    pub async fn handle_ack(&self, ack_id: &str) {
+        let mut pending = self.pending_acks.lock().await;
+        if let Some(tx) = pending.remove(ack_id) {
+            let _ = tx.send(true);
+        }
+    }
+
     pub async fn send_message(
         &self,
         to_device: &Device,
@@ -40,7 +79,6 @@ impl WebSocketClient {
         let device_key = format!("{}:{}", to_device.ip_address, to_device.port);
         let ws_url = format!("ws://{}:{}", to_device.ip_address, to_device.port);
 
-        // 检查是否需要连接
         let needs_connection = {
             let connections = self.connections.lock().await;
             !connections.contains_key(&device_key)
@@ -51,8 +89,6 @@ impl WebSocketClient {
                 Ok(Ok((ws_stream, _))) => {
                     let mut connections = self.connections.lock().await;
                     connections.insert(device_key.clone(), ws_stream);
-
-                    // 启动心跳任务
                     self.start_keepalive(device_key.clone()).await;
                 }
                 Ok(Err(e)) => {
@@ -64,7 +100,6 @@ impl WebSocketClient {
             }
         }
 
-        // 获取连接并发送消息
         let mut connections = self.connections.lock().await;
         if let Some(ws_stream) = connections.get_mut(&device_key) {
             let json = serde_json::to_string(ws_message)?;
@@ -77,7 +112,6 @@ impl WebSocketClient {
         Ok(())
     }
 
-    /// 启动心跳检测
     async fn start_keepalive(&self, device_key: String) {
         let connections = Arc::clone(&self.connections);
 
@@ -105,7 +139,6 @@ impl WebSocketClient {
         });
     }
 
-    /// 关闭指定设备的连接
     pub async fn close_connection(&self, device_key: &str) -> Result<()> {
         let mut connections = self.connections.lock().await;
         if let Some(mut ws_stream) = connections.remove(device_key) {

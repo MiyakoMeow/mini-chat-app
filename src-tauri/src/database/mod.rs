@@ -45,35 +45,78 @@ impl Database {
     /// 创建或获取用户
     pub fn get_or_create_user(&mut self, uuid: &str, nickname: &str) -> Result<User> {
         let mut stmt = self.conn.prepare(
-            "SELECT uuid, nickname, public_key, private_key, encryption_salt, created_at, last_active
+            "SELECT uuid, nickname, public_key, private_key, signing_public_key, signing_private_key, encryption_salt, created_at, last_active
              FROM users WHERE uuid = ?",
         )?;
 
         let user_opt = stmt
             .query_row([uuid], |row| {
                 let encrypted_private_key: String = row.get(3)?;
-                let encryption_salt_hex: Option<String> = row.get(4)?;
+                let encrypted_signing_private_key: String = row.get(5)?;
+                let encryption_salt_hex: Option<String> = row.get(6)?;
 
-                let private_key = if let Some(ref salt_hex) = encryption_salt_hex {
+                let (private_key, signing_private_key) = if let Some(ref salt_hex) = encryption_salt_hex {
                     let salt_bytes = hex::decode(salt_hex)
                         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
-                    crate::utils::crypto::decrypt_private_key(
+
+                    let private_key = crate::utils::crypto::decrypt_private_key(
                         &encrypted_private_key,
                         uuid,
                         &salt_bytes,
                     )
-                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+
+                    let signing_private_key = crate::utils::crypto::decrypt_private_key(
+                        &encrypted_signing_private_key,
+                        uuid,
+                        &salt_bytes,
+                    )
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+
+                    (private_key, signing_private_key)
                 } else {
-                    encrypted_private_key
+                    // 旧数据兼容：使用 UUID 作为 salt
+                    let salt_bytes = uuid.as_bytes();
+                    let private_key = crate::utils::crypto::decrypt_private_key(
+                        &encrypted_private_key,
+                        uuid,
+                        salt_bytes,
+                    )
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+
+                    // 对于旧数据，签名私钥可能不存在
+                    let signing_private_key = if !encrypted_signing_private_key.is_empty() {
+                        crate::utils::crypto::decrypt_private_key(
+                            &encrypted_signing_private_key,
+                            uuid,
+                            salt_bytes,
+                        )
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?
+                    } else {
+                        // 生成新的签名密钥对
+                        let (signing_private, signing_public) =
+                            crate::utils::crypto::generate_signing_keypair();
+                        // 保存到数据库
+                        self.conn.execute(
+                            "UPDATE users SET signing_public_key = ?, signing_private_key = ? WHERE uuid = ?",
+                            rusqlite::params![&signing_public, &signing_private, uuid],
+                        )?;
+                        signing_private
+                    };
+
+                    (private_key, signing_private_key)
                 };
+
                 Ok(User {
                     uuid: row.get(0)?,
                     nickname: row.get(1)?,
                     public_key: row.get(2)?,
                     private_key,
+                    signing_public_key: row.get(4)?,
+                    signing_private_key,
                     encryption_salt: encryption_salt_hex,
-                    created_at: DateTime::from_timestamp(row.get(5)?, 0).unwrap_or_else(Utc::now),
-                    last_active: DateTime::from_timestamp(row.get(6)?, 0).unwrap_or_else(Utc::now),
+                    created_at: DateTime::from_timestamp(row.get(7)?, 0).unwrap_or_else(Utc::now),
+                    last_active: DateTime::from_timestamp(row.get(8)?, 0).unwrap_or_else(Utc::now),
                 })
             })
             .optional()?;
@@ -83,6 +126,9 @@ impl Database {
         } else {
             // 生成密钥对
             let (private_key, public_key) = crate::utils::crypto::generate_keypair();
+            // 生成签名密钥对
+            let (signing_private_key, signing_public_key) =
+                crate::utils::crypto::generate_signing_keypair();
 
             // 生成随机 salt
             let salt: [u8; 32] = rand::random();
@@ -91,13 +137,15 @@ impl Database {
             // 加密私钥后再存储
             let encrypted_private_key =
                 crate::utils::crypto::encrypt_private_key(&private_key, uuid, &salt)?;
+            let encrypted_signing_private_key =
+                crate::utils::crypto::encrypt_private_key(&signing_private_key, uuid, &salt)?;
 
             let now = Utc::now().timestamp();
 
             self.conn.execute(
-                "INSERT INTO users (uuid, nickname, public_key, private_key, encryption_salt, created_at, last_active)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                rusqlite::params![&uuid, &nickname, &public_key, &encrypted_private_key, &salt_hex, now, now]
+                "INSERT INTO users (uuid, nickname, public_key, private_key, signing_public_key, signing_private_key, encryption_salt, created_at, last_active)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                rusqlite::params![&uuid, &nickname, &public_key, &encrypted_private_key, &signing_public_key, &encrypted_signing_private_key, &salt_hex, now, now]
             )?;
 
             Ok(User {
@@ -105,6 +153,8 @@ impl Database {
                 nickname: nickname.to_string(),
                 public_key: public_key.clone(),
                 private_key,
+                signing_public_key,
+                signing_private_key,
                 encryption_salt: Some(salt_hex),
                 created_at: Utc::now(),
                 last_active: Utc::now(),
@@ -123,8 +173,8 @@ impl Database {
 
         self.conn.execute(
             "INSERT OR REPLACE INTO devices 
-             (uuid, nickname, ip_address, port, http_port, public_key, last_seen, is_online)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             (uuid, nickname, ip_address, port, http_port, public_key, signing_public_key, last_seen, is_online)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 &device.uuid,
                 &device.nickname,
@@ -132,6 +182,7 @@ impl Database {
                 &device.port,
                 &device.http_port,
                 &device.public_key,
+                &device.signing_public_key,
                 &timestamp.to_string(),
                 &is_online,
             ],
@@ -143,7 +194,7 @@ impl Database {
     /// 获取在线设备列表
     pub fn get_online_devices(&self) -> Result<Vec<Device>> {
         let mut stmt = self.conn.prepare(
-            "SELECT uuid, nickname, ip_address, port, http_port, public_key, last_seen, is_online
+            "SELECT uuid, nickname, ip_address, port, http_port, public_key, signing_public_key, last_seen, is_online
              FROM devices WHERE is_online = 1 ORDER BY last_seen DESC",
         )?;
 
@@ -156,8 +207,9 @@ impl Database {
                     port: row.get(3)?,
                     http_port: row.get(4)?,
                     public_key: row.get(5)?,
-                    last_seen: DateTime::from_timestamp(row.get(6)?, 0).unwrap_or_else(Utc::now),
-                    is_online: row.get::<_, i32>(7)? == 1,
+                    signing_public_key: row.get(6)?,
+                    last_seen: DateTime::from_timestamp(row.get(7)?, 0).unwrap_or_else(Utc::now),
+                    is_online: row.get::<_, i32>(8)? == 1,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -168,7 +220,7 @@ impl Database {
     /// 根据UUID获取设备
     pub fn get_device(&self, uuid: &str) -> Result<Option<Device>> {
         let mut stmt = self.conn.prepare(
-            "SELECT uuid, nickname, ip_address, port, http_port, public_key, last_seen, is_online
+            "SELECT uuid, nickname, ip_address, port, http_port, public_key, signing_public_key, last_seen, is_online
              FROM devices WHERE uuid = ?",
         )?;
 
@@ -181,8 +233,9 @@ impl Database {
                     port: row.get(3)?,
                     http_port: row.get(4)?,
                     public_key: row.get(5)?,
-                    last_seen: DateTime::from_timestamp(row.get(6)?, 0).unwrap_or_else(Utc::now),
-                    is_online: row.get::<_, i32>(7)? == 1,
+                    signing_public_key: row.get(6)?,
+                    last_seen: DateTime::from_timestamp(row.get(7)?, 0).unwrap_or_else(Utc::now),
+                    is_online: row.get::<_, i32>(8)? == 1,
                 })
             })
             .optional()?;

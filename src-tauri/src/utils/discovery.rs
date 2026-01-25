@@ -9,6 +9,7 @@ pub fn create_discovery_packet(
     port: u16,
     http_port: u16,
     public_key: &str,
+    signing_public_key: &str,
 ) -> Result<DiscoveryPacket> {
     let ip = get_local_ip()?;
     let timestamp = chrono::Utc::now().timestamp();
@@ -21,6 +22,7 @@ pub fn create_discovery_packet(
         port,
         http_port,
         public_key: public_key.to_string(),
+        signing_public_key: signing_public_key.to_string(),
         timestamp,
     })
 }

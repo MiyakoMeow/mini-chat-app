@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 pub struct User {
     pub uuid: String,
     pub nickname: String,
-    pub public_key: String,
-    pub private_key: String,
+    pub public_key: String,          // X25519 公钥（用于加密）
+    pub private_key: String,         // X25519 私钥（加密）
+    pub signing_public_key: String,  // Ed25519 公钥（用于签名）
+    pub signing_private_key: String, // Ed25519 私钥（签名）
     pub encryption_salt: Option<String>,
     pub created_at: DateTime<Utc>,
     pub last_active: DateTime<Utc>,
@@ -21,7 +23,8 @@ pub struct Device {
     pub ip_address: String,
     pub port: u16,
     pub http_port: u16,
-    pub public_key: String,
+    pub public_key: String,         // X25519 公钥（用于加密）
+    pub signing_public_key: String, // Ed25519 公钥（用于签名）
     pub last_seen: DateTime<Utc>,
     pub is_online: bool,
 }
@@ -94,14 +97,15 @@ pub struct DiscoveryPacket {
     pub ip: String,
     pub port: u16,
     pub http_port: u16,
-    pub public_key: String,
+    pub public_key: String,         // X25519 公钥（用于加密）
+    pub signing_public_key: String, // Ed25519 公钥（用于签名）
     pub timestamp: i64,
 }
 
 /// WebSocket消息
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebSocketMessage {
-    pub r#type: String, // "message"
+    pub r#type: String, // "message" | "ack" | "ping" | "pong"
     pub from: String,
     pub to: String,
     pub message_type: String,
@@ -111,6 +115,17 @@ pub struct WebSocketMessage {
     pub sender_http_port: Option<u16>,
     pub sender_ip: Option<String>,
     pub signature: String,
+    pub ack_id: Option<String>, // 用于消息确认
+}
+
+/// ACK确认消息
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AckMessage {
+    pub r#type: String, // "ack"
+    pub ack_id: String,
+    pub from: String,
+    pub to: String,
+    pub timestamp: i64,
 }
 
 /// 新消息事件

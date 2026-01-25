@@ -1,4 +1,4 @@
-import { writable, derived } from 'svelte/store';
+import { writable, derived, get } from 'svelte/store';
 import type { Message, Conversation } from '$lib/types';
 
 export const messages = writable<Map<string, Message[]>>(new Map());
@@ -22,10 +22,12 @@ export function addMessage(conversationUuid: string, message: Message) {
 }
 
 export function getMessages(conversationUuid: string): Message[] {
-  let result: Message[] = [];
-  const unsubscribe = messages.subscribe((msgs) => {
-    result = msgs.get(conversationUuid) || [];
+  return get(messages).get(conversationUuid) || [];
+}
+
+export function setMessages(conversationUuid: string, newMessages: Message[]) {
+  messages.update((msgs) => {
+    msgs.set(conversationUuid, newMessages);
+    return msgs;
   });
-  unsubscribe();
-  return result;
 }
