@@ -1,3 +1,4 @@
+pub mod config;
 pub mod models;
 pub mod database;
 pub mod network;
@@ -9,6 +10,7 @@ use std::sync::Arc;
 use tauri::{Manager, State};
 use tokio::sync::Mutex;
 
+use crate::config::AppConfig;
 use crate::database::Database;
 use crate::network::{DiscoveryService, WebSocketService, HttpService, WebSocketClient};
 use crate::services::{ChatService, DeviceService, FileService};
@@ -65,14 +67,15 @@ impl AppState {
     pub async fn start_network_services(&self) -> Result<()> {
         tracing::info!("启动网络服务...");
         
+        let config = AppConfig::from_env();
         let mut db = self.db.lock().await;
         let local_uuid = db.get_or_create_user(self.device_service.get_local_uuid(), "默认用户")?;
         drop(db);
         
         let local_uuid_str = local_uuid.uuid.clone();
         let nickname = local_uuid.nickname.clone();
-        let port = 8765u16;
-        let http_port = 8766u16;
+        let port = config.ws_port;
+        let http_port = config.http_port;
 
         let crypto_service = Arc::new(CryptoService::from_private_key_hex(&local_uuid.private_key)?);
         let public_key = crypto_service.get_public_key();

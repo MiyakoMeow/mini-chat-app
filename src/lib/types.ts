@@ -1,7 +1,7 @@
 import type { MessageType } from '$lib/models';
 
 export type Message = {
-  id?: number;
+  id: number;
   conversation_uuid: string;
   from_uuid: string;
   to_uuid: string;
@@ -26,7 +26,7 @@ export type Device = {
 };
 
 export type Conversation = {
-  id?: number;
+  id: number;
   uuid: string;
   peer_uuid: string;
   peer_nickname: string;

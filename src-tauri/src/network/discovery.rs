@@ -18,6 +18,7 @@ pub struct DiscoveryService {
     port: u16,
     http_port: u16,
     public_key: String,
+    broadcast_addr: SocketAddr,
 }
 
 impl DiscoveryService {
@@ -30,6 +31,11 @@ impl DiscoveryService {
         http_port: u16,
         public_key: String,
     ) -> Result<(Self, broadcast::Receiver<Device>)> {
+        let broadcast_addr: SocketAddr = std::env::var("BROADCAST_ADDR")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or_else(|| "255.255.255.255:8765".parse().unwrap());
+        
         let socket = UdpSocket::bind("0.0.0.0:0").await?;
         let _addr = socket.local_addr()?;
         
@@ -44,6 +50,7 @@ impl DiscoveryService {
             port,
             http_port,
             public_key,
+            broadcast_addr,
         };
         
         Ok((service, event_receiver))
@@ -57,6 +64,7 @@ impl DiscoveryService {
         
         // 启动广播线程
         let broadcast_socket = Arc::clone(&socket);
+        let broadcast_addr = self.broadcast_addr;
         let local_uuid = self.local_uuid.clone();
         let nickname = self.nickname.clone();
         let port = self.port;
@@ -72,7 +80,6 @@ impl DiscoveryService {
                 match create_discovery_packet(&local_uuid, &nickname, port, http_port, &public_key) {
                     Ok(packet) => {
                         if let Ok(json) = serde_json::to_string(&packet) {
-                            let broadcast_addr: SocketAddr = "255.255.255.255:8765".parse().unwrap();
                             let _ = broadcast_socket.send_to(json.as_bytes(), broadcast_addr).await;
                         }
                     }
@@ -149,9 +156,7 @@ impl DiscoveryService {
         )?;
         
         let json = serde_json::to_string(&packet)?;
-        let broadcast_addr: SocketAddr = "255.255.255.255:8765".parse().unwrap();
-        
-        self.socket.send_to(json.as_bytes(), broadcast_addr).await?;
+        self.socket.send_to(json.as_bytes(), self.broadcast_addr).await?;
         
         Ok(())
     }

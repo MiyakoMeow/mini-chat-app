@@ -29,6 +29,7 @@
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/svelte-query": "^6.0.17",
     "@tauri-apps/cli": "^2",
+    "@types/node": "^25.0.10",
     "@typescript-eslint/eslint-plugin": "^8.53.1",
     "@typescript-eslint/parser": "^8.53.1",
     "autoprefixer": "^10.4.23",

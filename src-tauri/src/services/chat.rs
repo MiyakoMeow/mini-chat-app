@@ -5,6 +5,7 @@ use crate::database::Database;
 use crate::models::{Message, Conversation, WebSocketMessage};
 use crate::services::DeviceService;
 use crate::network::WebSocketClient;
+use crate::utils::crypto::get_local_ip;
 
 /// 聊天服务
 pub struct ChatService {
@@ -190,13 +191,4 @@ impl ChatService {
 
         Ok(message)
     }
-}
-
-/// 获取本机IP地址
-fn get_local_ip() -> Result<String> {
-    use std::net::UdpSocket;
-    let socket = UdpSocket::bind("0.0.0.0:0")?;
-    socket.connect("8.8.8.8:80")?;
-    let local_ip = socket.local_addr()?.ip().to_string();
-    Ok(local_ip)
 }
