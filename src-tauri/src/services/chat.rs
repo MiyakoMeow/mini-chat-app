@@ -110,7 +110,10 @@ impl ChatService {
 
         // 发送WebSocket消息并等待确认
         if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {
-            if let Err(e) = ws_client.send_message_with_ack(&device, &ws_message, &ack_id).await {
+            if let Err(e) = ws_client
+                .send_message_with_ack(&device, &ws_message, &ack_id)
+                .await
+            {
                 tracing::error!("发送WebSocket消息失败: {}", e);
             }
         }
@@ -196,7 +199,10 @@ impl ChatService {
 
         // 发送WebSocket消息并等待确认
         if let Some(ws_client) = self.websocket_client.lock().await.as_ref() {
-            if let Err(e) = ws_client.send_message_with_ack(&device, &ws_message, &ack_id).await {
+            if let Err(e) = ws_client
+                .send_message_with_ack(&device, &ws_message, &ack_id)
+                .await
+            {
                 tracing::error!("发送WebSocket消息失败: {}", e);
             }
         }

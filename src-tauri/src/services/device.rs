@@ -29,7 +29,12 @@ impl DeviceService {
     }
 
     /// 从用户信息创建设备服务
-    pub fn from_user(db: Arc<Mutex<Database>>, local_uuid: String, private_key: &str, signing_private_key: &str) -> Result<Self> {
+    pub fn from_user(
+        db: Arc<Mutex<Database>>,
+        local_uuid: String,
+        private_key: &str,
+        signing_private_key: &str,
+    ) -> Result<Self> {
         let crypto_service = Arc::new(CryptoService::from_keys(private_key, signing_private_key)?);
 
         Ok(Self {

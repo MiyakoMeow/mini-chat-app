@@ -128,7 +128,9 @@ impl WebSocketService {
             match msg {
                 Ok(WsMessage::Text(text)) => {
                     if text.contains("\"type\":\"ack\"") {
-                        if let Ok(ack_msg) = serde_json::from_str::<crate::models::WebSocketMessage>(&text) {
+                        if let Ok(ack_msg) =
+                            serde_json::from_str::<crate::models::WebSocketMessage>(&text)
+                        {
                             if let Some(ack_id) = &ack_msg.ack_id {
                                 tracing::debug!("收到 ACK: {}", ack_id);
                             }
@@ -162,7 +164,8 @@ impl WebSocketService {
 
                                 let ack_json = serde_json::to_string(&ack).unwrap_or_default();
                                 use futures_util::SinkExt;
-                                if let Err(e) = sender.send(WsMessage::Text(ack_json.into())).await {
+                                if let Err(e) = sender.send(WsMessage::Text(ack_json.into())).await
+                                {
                                     tracing::error!("发送 ACK 失败: {}", e);
                                 }
                             }
@@ -199,7 +202,11 @@ impl WebSocketService {
         // 验证签名（使用设备的签名公钥）
         let message_data = serde_json::to_vec(&ws_msg)?;
 
-        if !crypto_service.verify_signature(&device.signing_public_key, &message_data, &ws_msg.signature)? {
+        if !crypto_service.verify_signature(
+            &device.signing_public_key,
+            &message_data,
+            &ws_msg.signature,
+        )? {
             tracing::warn!("消息签名验证失败，可能存在篡改");
             return Err(anyhow::anyhow!("消息签名验证失败"));
         }
