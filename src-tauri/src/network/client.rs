@@ -43,23 +43,27 @@ impl WebSocketClient {
             pending.insert(ack_id.to_string(), tx);
         }
 
-        self.send_message(to_device, ws_message).await?;
+        let send_result = self.send_message(to_device, ws_message).await;
 
         match timeout(Duration::from_secs(10), rx).await {
             Ok(Ok(true)) => {
                 tracing::debug!("消息 {} 已送达", ack_id);
-                Ok(())
+                send_result
             }
-            Ok(Ok(false)) => Err(anyhow::anyhow!("消息确认失败")),
+            Ok(Ok(false)) => {
+                let mut pending = self.pending_acks.lock().await;
+                pending.remove(ack_id);
+                send_result.and(Err(anyhow::anyhow!("消息确认失败")))
+            }
             Ok(Err(_)) => {
                 let mut pending = self.pending_acks.lock().await;
                 pending.remove(ack_id);
-                Err(anyhow::anyhow!("接收确认失败"))
+                send_result.and(Err(anyhow::anyhow!("接收确认失败")))
             }
             Err(_) => {
                 let mut pending = self.pending_acks.lock().await;
                 pending.remove(ack_id);
-                Err(anyhow::anyhow!("消息确认超时"))
+                send_result.and(Err(anyhow::anyhow!("消息确认超时")))
             }
         }
     }

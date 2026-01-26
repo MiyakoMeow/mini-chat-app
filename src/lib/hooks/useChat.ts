@@ -128,7 +128,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   }
 
   function isLocalMessage(message: Message): boolean {
-    return message.from_uuid === localUuid;
+    return localUuid ? message.from_uuid === localUuid : false;
   }
 
   function scrollToBottom(container: HTMLDivElement) {

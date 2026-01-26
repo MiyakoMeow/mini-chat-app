@@ -287,11 +287,13 @@ impl Database {
         // 获取设备昵称
         let peer_nickname = self.get_device_nickname(peer_uuid)?;
 
-        // 计算未读数：如果是对方发送的消息，在当前基础上+1
+        // 计算未读数
         let unread_count = if message.from_uuid != self.get_local_uuid()? {
-            let existing = self.get_conversation_unread_count(&conversation_uuid)?;
-            existing + 1
+            // 对方发送的消息：统计实际未读消息数 + 1
+            let count = self.count_unread_messages(&conversation_uuid)?;
+            count + 1
         } else {
+            // 我发送的消息：重置未读数为 0
             0
         };
 
@@ -340,25 +342,12 @@ impl Database {
     }
 
     /// 统计未读消息
-    #[allow(dead_code)]
     fn count_unread_messages(&self, conversation_uuid: &str) -> Result<i64> {
         let mut stmt = self
             .conn
             .prepare("SELECT COUNT(*) FROM messages WHERE conversation_uuid = ? AND is_read = 0")?;
 
         let count: i64 = stmt.query_row([conversation_uuid], |row| row.get(0))?;
-        Ok(count)
-    }
-
-    /// 获取对话当前未读数
-    fn get_conversation_unread_count(&self, conversation_uuid: &str) -> Result<i64> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT unread_count FROM conversations WHERE uuid = ?")?;
-
-        let count: i64 = stmt
-            .query_row([conversation_uuid], |row| row.get(0))
-            .unwrap_or(0);
         Ok(count)
     }
 

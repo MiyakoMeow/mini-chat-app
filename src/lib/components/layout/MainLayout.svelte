@@ -137,10 +137,19 @@
     {/if}
 
     <div class="hidden flex-1 lg:flex">
-      <ChatWindow
-        conversationUuid={selectedConversationUuid}
-        onNewMessage={loadConversations}
-      />
+      {#if selectedConversationUuid}
+        <ChatWindow
+          conversationUuid={selectedConversationUuid}
+          onNewMessage={loadConversations}
+        />
+      {:else}
+        <div
+          class="flex h-full flex-col items-center justify-center space-y-2 text-[var(--text-secondary)]"
+        >
+          <p>选择一个对话开始聊天</p>
+          <p class="mt-1 text-sm">或者从联系人列表选择设备</p>
+        </div>
+      {/if}
     </div>
 
     <div

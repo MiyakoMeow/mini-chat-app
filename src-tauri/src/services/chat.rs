@@ -49,7 +49,9 @@ impl ChatService {
         limit: Option<i64>,
     ) -> Result<Vec<Message>> {
         let db = self.db.lock().await;
-        db.get_messages(conversation_uuid, limit)
+        let mut messages = db.get_messages(conversation_uuid, limit)?;
+        messages.reverse();
+        Ok(messages)
     }
 
     /// 标记消息为已读
@@ -115,6 +117,7 @@ impl ChatService {
                 .await
             {
                 tracing::error!("发送WebSocket消息失败: {}", e);
+                return Err(anyhow::anyhow!("发送消息失败: {}", e));
             }
         }
 
@@ -204,6 +207,7 @@ impl ChatService {
                 .await
             {
                 tracing::error!("发送WebSocket消息失败: {}", e);
+                return Err(anyhow::anyhow!("发送文件消息失败: {}", e));
             }
         }
 

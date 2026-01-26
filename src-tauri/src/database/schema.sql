@@ -37,8 +37,8 @@ CREATE TABLE IF NOT EXISTS messages (
     encrypted_content TEXT NOT NULL, -- 加密后的内容（base64）
     timestamp INTEGER NOT NULL,
     is_read INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY (from_uuid) REFERENCES users(uuid),
-    FOREIGN KEY (to_uuid) REFERENCES users(uuid)
+    FOREIGN KEY (from_uuid) REFERENCES devices(uuid),
+    FOREIGN KEY (to_uuid) REFERENCES devices(uuid)
 );
 
 -- 对话表

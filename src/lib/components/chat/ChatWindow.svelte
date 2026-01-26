@@ -92,7 +92,7 @@
         <p>发送第一条消息开始聊天吧！</p>
       </div>
     {:else}
-      {#each [...chat.messages].reverse() as message (`${message.from_uuid}-${message.timestamp.getTime()}`)}
+      {#each chat.messages as message (`${message.from_uuid}-${message.timestamp.getTime()}`)}
         <MessageBubble {message} isSelf={chat.isLocalMessage(message)} />
       {/each}
     {/if}

@@ -21,21 +21,17 @@
   let inputElement: HTMLInputElement;
   let fileInputElement: HTMLInputElement;
   let blobUrl = $state<string | null>(null);
-  let blobUrls: string[] = $state([]);
   let selectedFile = $state<{
     data: Uint8Array;
     name: string;
     extension: string;
     type: 'image' | 'video' | 'file';
+    mimeType: string;
   } | null>(null);
   let showPreview = $state(false);
 
   // 组件卸载时释放 Blob URL
   onDestroy(() => {
-    blobUrls.forEach((url) => {
-      URL.revokeObjectURL(url);
-    });
-    blobUrls = [];
     if (blobUrl) {
       URL.revokeObjectURL(blobUrl);
       blobUrl = null;
@@ -74,35 +70,54 @@
   const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
   const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv'];
 
+  function getMimeType(extension: string): string {
+    const ext = extension.toLowerCase();
+    const mimeTypes: Record<string, string> = {
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      gif: 'image/gif',
+      webp: 'image/webp',
+      mp4: 'video/mp4',
+      mov: 'video/quicktime',
+      avi: 'video/x-msvideo',
+      mkv: 'video/x-matroska',
+      webm: 'video/webm',
+      flv: 'video/x-flv',
+      pdf: 'application/pdf',
+      doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      txt: 'text/plain',
+      zip: 'application/zip',
+      rar: 'application/vnd.rar',
+    };
+    return mimeTypes[ext] || 'application/octet-stream';
+  }
+
   async function handleFileChange(event: Event) {
     const target = event.target as HTMLInputElement;
     const file = target.files?.[0];
     if (!file) return;
 
     try {
-      // 清理旧的 Blob URLs
-      blobUrls.forEach((url) => {
-        URL.revokeObjectURL(url);
-      });
-      blobUrls = [];
-
-      // 释放旧的 blobUrl
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
-        blobUrl = null;
-      }
-
       const data = await file.arrayBuffer();
       const extension = file.name.split('.').pop() || '';
       const extensionLower = extension.toLowerCase();
       const isImage = IMAGE_EXTENSIONS.includes(extensionLower);
       const isVideo = VIDEO_EXTENSIONS.includes(extensionLower);
 
+      // 清理旧的 Blob URL
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+        blobUrl = null;
+      }
+
       selectedFile = {
         data: new Uint8Array(data),
         name: file.name,
         extension,
         type: isImage ? 'image' : isVideo ? 'video' : 'file',
+        mimeType: getMimeType(extension),
       };
       showPreview = true;
     } catch (error) {
@@ -133,26 +148,11 @@
 
       selectedFile = null;
       showPreview = false;
-
-      // 释放 Blob URL
-      blobUrls.forEach((url) => {
-        URL.revokeObjectURL(url);
-      });
-      blobUrls = [];
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
-        blobUrl = null;
-      }
     } catch (error) {
       console.error('发送文件失败:', error);
       selectedFile = null;
       showPreview = false;
-
-      // 释放 Blob URL
-      blobUrls.forEach((url) => {
-        URL.revokeObjectURL(url);
-      });
-      blobUrls = [];
+    } finally {
       if (blobUrl) {
         URL.revokeObjectURL(blobUrl);
         blobUrl = null;
@@ -164,11 +164,6 @@
     selectedFile = null;
     showPreview = false;
 
-    // 释放 Blob URL
-    blobUrls.forEach((url) => {
-      URL.revokeObjectURL(url);
-    });
-    blobUrls = [];
     if (blobUrl) {
       URL.revokeObjectURL(blobUrl);
       blobUrl = null;
@@ -184,28 +179,14 @@
       class="mb-3 flex items-center gap-3 rounded-lg bg-[var(--bg-tertiary)] p-3"
     >
       {#if selectedFile.type === 'image'}
-        {@const previewUrl = blobUrl =
-          blobUrl ||
-          URL.createObjectURL(
-            new Blob([selectedFile.data.slice()], {
-              type: 'image/jpeg',
-            })
-          )}
-        {#if previewUrl !== blobUrl}
+        {#if !blobUrl}
           {(blobUrl = URL.createObjectURL(
             new Blob([selectedFile.data.slice()], {
-              type: 'image/jpeg',
+              type: selectedFile.mimeType,
             })
           ))}
         {/if}
-        {#if previewUrl !== blobUrl}
-          {blobUrls.push(previewUrl)}
-        {/if}
-        <img
-          src={previewUrl}
-          alt="预览"
-          class="h-16 w-16 rounded object-cover"
-        />
+        <img src={blobUrl} alt="预览" class="h-16 w-16 rounded object-cover" />
       {:else}
         <div
           class="flex h-16 w-16 items-center justify-center rounded bg-[var(--bg-secondary)]"

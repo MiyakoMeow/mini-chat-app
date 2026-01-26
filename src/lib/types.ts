@@ -1,7 +1,7 @@
 import type { MessageType } from '$lib/models';
 
 export type Message = {
-  id: number;
+  id?: number;
   conversation_uuid: string;
   from_uuid: string;
   to_uuid: string;

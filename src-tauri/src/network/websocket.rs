@@ -324,10 +324,10 @@ impl WebSocketService {
         let mut clients = self.clients.lock().await;
 
         for (client_uuid, client) in clients.iter_mut() {
-            // 获取目标设备的公钥
+            // 确定用于加密的公钥所属UUID
+            // 如果消息是发给本机的，使用发送者的公钥（因为消息来自发送者）
             let target_uuid = if message.to_uuid == self.device_service.get_local_uuid() {
-                // 如果是发给本机的消息，则发送给所有客户端
-                continue;
+                &message.from_uuid
             } else {
                 &message.to_uuid
             };
